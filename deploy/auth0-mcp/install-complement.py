@@ -2,8 +2,8 @@
 """One-time independent operator-reviewed complement. Never run through MCP."""
 import fcntl, hashlib, json, os, platform, pwd, grp, shutil, signal, stat, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
-REV="d1365f851eae91835078c098d53c52b7b07eef90"
-RUN_ID=50428702855
+REV="0b9c00b658d9844196617516eff7704a23f5636f"
+RUN_ID=50504037001
 WORKFLOW=".github/workflows/avc-complement-restore.yml"
 WORKFLOW_SHA="3c86b5f559e01a87b77d1525c3466e303dc2b997c069f7cdaaa785dd75c8b59c"
 REPO="pethersonzada/ai-video-creator-backend"
@@ -26,6 +26,7 @@ def require_complete():
         for name in role_assets(role):
             check(name in AFTER and len(AFTER[name])==64,"Incomplete role manifest: "+name)
     for name in EXTRA:check(name in AFTER and len(AFTER[name])==64,"Incomplete auxiliary manifest: "+name)
+    for name in GUARD_ASSETS:check(name in AFTER and len(AFTER[name])==64,"Incomplete recovery asset: "+name)
 USER="avc-restore"
 CHANGES=("broker.py","release_control.py","maintenance_v2.py","update_tools.py")
 EXTRA={"worker-launch.py":DEST,"ai-video-worker.service":SYSTEM}
@@ -45,6 +46,10 @@ BEFORE={
     "update_tools.py": "2dc9d65efbc95bddc56fc756e696335bcf7f4de25a629f54431e1a73bc1205fc"
 }
 AFTER={
+    "complement_recovery.py": "c729409ed9e857489cd64d6075f5cb0900aa92364a095c343f1de2bae3b66253",
+    "avc-complement-recovery.service": "30a07d8b2fdcfd8e004351a0b2c38598f8a83d6fc452917afea7c63aae50ecec",
+    "complement-recovery.conf": "9bb851b455e22e51de5a34664f680a5c2f064c42c13c92167cb3347872f29aee",
+    "test_complement_recovery.py": "1214e5279cf9a12beccb6c6991f3d9299b802de04fa811a7efbceafa0ffa64de",
     "adapter_update.py": "2a1129835e8784e4f2c238425997d6bd0e440e28d2d3920c44aab843597859fb",
     "admin_tools.py": "9fd539ccbc3025d2d6246ccc671636748111c748264736fb761575478f27ccdf",
     "ai-video-worker.service": "723b0552b145eb0dbd2fd1877741d59e8b38d5d3402ea3e23e040966416ea8c5",
@@ -262,6 +267,9 @@ def install_guard(d):
         fields=dict(x.split("=",1) for x in run("systemctl","show",u,"--property=Requires,After").splitlines() if "=" in x)
         check(all("avc-complement-recovery.service" in fields.get(k,"").split() for k in ("Requires","After")),"Recovery guard not loaded")
     verify(GUARD,{"complement_recovery.py":AFTER["complement_recovery.py"]})
+    verify(SYSTEM,{"avc-complement-recovery.service":AFTER["avc-complement-recovery.service"]})
+    for u in (MCP,SOCK):verify(SYSTEM/(u+".d"),{"90-avc-complement-recovery.conf":AFTER["complement-recovery.conf"]})
+    check(json.loads((GUARD/"plan.json").read_bytes())==guard_plan(),"Recovery plan mismatch")
 
 def preflight():
     for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):safe(d)

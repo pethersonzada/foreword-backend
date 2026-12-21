@@ -25,11 +25,15 @@ class InstallerTests(unittest.TestCase):
         extra={"worker-launch.py":self.dest,"ai-video-worker.service":self.system}
         for n in extra:
             (self.stage/n).write_bytes(("new:"+n).encode());new[n]=i.sha((self.stage/n).read_bytes())
-        for n in i.GUARD_ASSETS:new[n]="a"*64
+        for n in i.GUARD_ASSETS:
+            (self.stage/n).write_bytes(("guard:"+n).encode());new[n]=i.sha((self.stage/n).read_bytes())
+        self.guard=root/"complement-recovery"
         self.old=old
-        for key,val in {"DEST":self.dest,"TRUST":self.trust,"SYSTEM":self.system,"BEFORE":old,"AFTER":new,"EXTRA":extra}.items():
+        for key,val in {"DEST":self.dest,"TRUST":self.trust,"SYSTEM":self.system,"BEFORE":old,"AFTER":new,"EXTRA":extra,"GUARD":self.guard}.items():
             p=patch.object(i,key,val);p.start();self.addCleanup(p.stop)
         def fake(*args,**kw):
+            if args[:2]==("systemctl","show") and "--property=Requires,After" in args:
+                return "Requires=avc-complement-recovery.service\nAfter=avc-complement-recovery.service"
             if args[:2]==("systemctl","show"):
                 return "FragmentPath="+str(self.system/args[2])+"\nDropInPaths=\nNeedDaemonReload=no\nType=oneshot\nLoadState=loaded"
             return ""
@@ -90,5 +94,19 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse(list(self.trust.iterdir()))
         self.assertFalse(list(self.system.iterdir()))
         i.verify(self.dest,self.old)
+    def test_install_guard_real_files_and_plan(self):
+        i.install_guard(self.stage)
+        self.assertEqual((self.guard/"complement_recovery.py").read_bytes(),(self.stage/"complement_recovery.py").read_bytes())
+        import json
+        self.assertEqual(json.loads((self.guard/"plan.json").read_text()),i.guard_plan())
+        for u in (i.MCP,i.SOCK):
+            self.assertEqual((self.system/(u+".d")/"90-avc-complement-recovery.conf").read_bytes(),(self.stage/"complement-recovery.conf").read_bytes())
+        self.assertEqual((self.system/"avc-complement-recovery.service").read_bytes(),(self.stage/"avc-complement-recovery.service").read_bytes())
+    def test_missing_guard_refused_before_mutation(self):
+        del i.AFTER["complement_recovery.py"]
+        with self.assertRaisesRegex(RuntimeError,"Incomplete recovery asset"):
+            i.require_complete()
+        self.assertFalse(self.guard.exists())
+        self.assertFalse(list(self.system.iterdir()))
 if __name__=="__main__":unittest.main()
 
