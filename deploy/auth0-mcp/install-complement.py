@@ -465,7 +465,7 @@ def apply(d,backup,prepared=False):
 def verify_applied():
     backup=journal()
     safe(backup)
-    check((backup/"COMMITTED").is_file() and (backup/"COMMITTED").read_text()==REV+"\\n",
+    check((backup/"COMMITTED").is_file() and (backup/"COMMITTED").read_text()==REV+"\n",
           "Incomplete transaction: explicit recovery required")
     safe(TRUST)
     verify(DEST,{**BEFORE,**{n:AFTER[n] for n in CHANGES}})
