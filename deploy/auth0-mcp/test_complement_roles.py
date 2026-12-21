@@ -9,6 +9,15 @@ class RolesTest(unittest.TestCase):
     def test_full_required_set(self):
         self.assertEqual(set(r.validate_complete(self.manifest())),r.REQUIRED_ROLES)
         with self.assertRaises(ValueError):r.validate_complete(self.manifest(),{"restore_rehearsal"})
+    def test_inventory_preserves_unprovisioned_boundary(self):
+        import maintenance_v2 as v
+        self.assertEqual(len(r.REQUIRED_ROLES),14)
+        self.assertEqual(len(r.UNPROVISIONED_ROLES),6)
+        self.assertFalse(r.REQUIRED_ROLES & r.UNPROVISIONED_ROLES)
+        self.assertEqual(r.REQUIRED_ROLES | r.UNPROVISIONED_ROLES,set(v.ROLES))
+        for role in r.UNPROVISIONED_ROLES:
+            with self.subTest(role=role),self.assertRaises(ValueError):
+                r.unit_name(role)
     def test_missing_any_role_refused(self):
         for name in self.manifest():
             hashes=self.manifest();del hashes[name]
