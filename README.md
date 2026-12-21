@@ -1,4 +1,4 @@
-# AI Video Creator API
+# Foreword API
 
 O navegador renderiza e exporta o MP4. Esta API privada recebe e armazena storyboards. A geração pelo Codex remoto fica desabilitada e POST /api/jobs devolve 503.
 
@@ -12,3 +12,5 @@ A documentação oficial limita o fluxo público de uso da franquia a aplicativo
 
 https://developers.openai.com/siwc/token-sharing-open-source
 https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms
+
+Migração de identidade Foreword sem quebrar os clientes em uso: [procedimento e rollback OAuth](docs/FOREWORD-OAUTH-MIGRATION.md).
