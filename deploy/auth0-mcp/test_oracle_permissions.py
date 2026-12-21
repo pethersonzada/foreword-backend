@@ -18,7 +18,7 @@ installer=importlib.util.module_from_spec(spec);spec.loader.exec_module(installe
                      "Only disposable CI root fixture")
 class OracleFilesystemAcceptance(unittest.TestCase):
     def setUp(self):
-        self.t=tempfile.TemporaryDirectory()
+        self.t=tempfile.TemporaryDirectory(dir="/run")
         self.addCleanup(self.t.cleanup)
         root=Path(self.t.name)
         self.srv=root/"srv";self.srv.mkdir(mode=0o755)
