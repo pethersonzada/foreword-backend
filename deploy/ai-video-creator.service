@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Video Creator API
+Description=Foreword API
 After=network-online.target postgresql.service
 Requires=postgresql.service
 Wants=network-online.target
