@@ -30,7 +30,7 @@ jobs:
           env -i PATH=/usr/bin:/bin HOME=/nonexistent python3 -B -m unittest -v test_operator_terminal
       - name: Pinned operator asset SHA256 values
         working-directory: deploy/auth0-mcp
-        run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py test_adapter_update.py
+        run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py test_adapter_update.py install-complement.py
       - name: Root fixture for transactional installer and recovery
         working-directory: deploy/auth0-mcp
         run: |
