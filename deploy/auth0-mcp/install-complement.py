@@ -392,7 +392,11 @@ def restore(backup):
 def prepare_journal(backup):
     # Make the recovery marker durable BEFORE installing any boot guard file.
     # Otherwise a crash during guard installation can strand MCP on reboot.
-    backup.mkdir(mode=0o700);sync(BACKUPS)
+    if not os.path.lexists(backup):
+        backup.mkdir(mode=0o700);sync(BACKUPS)
+    else:
+        safe(backup)
+        check(not any(backup.iterdir()),"Existing journal is not empty")
     for n in CHANGES:replace(DEST/n,backup/n)
     verify(backup,{n:BEFORE[n] for n in CHANGES})
     durable_marker(backup,"PREPARED",REV)
