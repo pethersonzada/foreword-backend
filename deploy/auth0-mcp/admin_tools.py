@@ -5,7 +5,7 @@ from typing import Literal
 from mcp.types import ToolAnnotations
 from operations import READ_OPS,MUTATIONS
 LOG=logging.getLogger("avc-mcp")
-TOOL_NAMES=tuple(READ_OPS)+("terminal_run","auth_scopes","workspace_list","file_read","file_write","prepare_operation","execute_operation","prepare_release","confirm_release")
+TOOL_NAMES=tuple(READ_OPS)+("inspect_path","terminal_run","auth_scopes","workspace_list","file_read","file_write","prepare_operation","execute_operation","prepare_release","confirm_release")
 Action=Literal["restart_service","create_backup","deploy_backend","rollback_backend"]
 NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\.(txt|md|json|py|sh|sql)")
 LIMIT=16000
@@ -80,6 +80,14 @@ def register(mcp,SCOPE,TOKEN,STATE,slots):
         async def tool()->dict:return await remote({"kind":"read","operation":name},scope)
         add(name,tool,"Read fixed AVC diagnostic: "+name+". No arbitrary commands or confidential data.",["infra:read",scope])
     for name,scope in READ_OPS.items():register_read(name,scope)
+    async def inspect_path(path:str,list_entries:bool=False)->dict:
+        """Metadata only, no contents or secret paths exposed."""
+        return await remote({"kind":"inspect","operation":"inspect_path",
+                             "path":path,"list_entries":list_entries},"infra:files")
+    add("inspect_path",inspect_path,
+        "Inspect root-owned Foreword filesystem metadata and permitted directory names; no content or symlinks.",
+        ["infra:read","infra:files"],write=False)
+
     async def terminal_run(argv:list[str])->dict:
         """Run a bounded command inside a non-root, network-isolated transient unit."""
         return await remote({"kind":"terminal","operation":"terminal_run","argv":argv},"infra:system")
