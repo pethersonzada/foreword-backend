@@ -15,7 +15,7 @@ from providers import catalog, validate_storyboard, InvalidStoryboard
 from cinema_direction import DirectionBoard
 from contextlib import asynccontextmanager, contextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field
@@ -506,16 +506,16 @@ def list_ideas(user=Depends(account)):
     return [dict(zip(("id","category","idea","createdAt"),r)) for r in rows]
 
 @app.get("/api/auth/google/status")
-def google_status():return {"enabled":available()}
+def google_status(request:Request):return {"enabled":available(request.headers.get("origin"))}
 
 @app.post("/api/auth/google/start")
-def google_start(req:Start):return Google(connect).start(req)
+def google_start(req:Start,request:Request):return Google(connect).start(req,origin=request.headers.get("origin"))
 
 @app.post("/api/auth/google/link")
-def google_link(req:Link,user=Depends(account)):return Google(connect).start(req,user)
+def google_link(req:Link,request:Request,user=Depends(account)):return Google(connect).start(req,user,origin=request.headers.get("origin"))
 
 @app.post("/api/auth/google/finish")
-def google_finish(req:Finish):return Google(connect).finish(req)
+def google_finish(req:Finish,request:Request):return Google(connect).finish(req,origin=request.headers.get("origin"))
 
 @app.post("/api/auth/google/enroll",status_code=201)
 def google_enroll(req:Enrollment):return Google(connect).enroll(req)
