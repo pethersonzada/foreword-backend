@@ -6,7 +6,7 @@ REV="0b9c00b658d9844196617516eff7704a23f5636f"
 RUN_ID=50504037001
 WORKFLOW=".github/workflows/avc-complement-restore.yml"
 WORKFLOW_SHA="3c86b5f559e01a87b77d1525c3466e303dc2b997c069f7cdaaa785dd75c8b59c"
-REPO="pethersonzada/ai-video-creator-backend"
+REPO="pethersonzada/foreword-backend"
 HOST="instance-hunter-amd-84a37a26"
 URL="https://137-131-243-114.sslip.io"
 DEST=Path("/opt/avc-auth0-mcp")
@@ -28,8 +28,8 @@ def require_complete():
     for name in EXTRA:check(name in AFTER and len(AFTER[name])==64,"Incomplete auxiliary manifest: "+name)
     for name in GUARD_ASSETS:check(name in AFTER and len(AFTER[name])==64,"Incomplete recovery asset: "+name)
 USER="avc-restore"
-CHANGES=("broker.py","release_control.py","maintenance_v2.py","update_tools.py")
-EXTRA={"worker-launch.py":DEST,"ai-video-worker.service":SYSTEM}
+CHANGES=("broker.py","admin_tools.py","release_control.py","maintenance_v2.py","update_tools.py")
+EXTRA={"worker-launch.py":DEST,"operator_terminal.py":DEST,"ai-video-worker.service":SYSTEM}
 GUARD=TRUST.parent/"complement-recovery"
 GUARD_ASSETS=("complement_recovery.py","avc-complement-recovery.service","complement-recovery.conf")
 BEFORE={
@@ -116,6 +116,14 @@ AFTER={
     "worker_start.payload": "26aea0e36f8c8093db126fd3850e3d1cc5c3c6bb95cfbf5db89b4de99dc60360",
     "worker_stop.payload": "517322b1a187b01a0daa7b67e132c47e9e28b00a7412b303c85981403c3ada40"
 }
+GATEWAY_REV="bfc45e4a0dd4dbd547696e0e46a59dfcd07c2a7e"
+OVERLAY={
+    "admin_tools.py":"13db72826a643633194e6ec785e1a2399483d6f33af0bf78d06c8848fca897c1",
+    "broker.py":"285387c621e652e2dd5082242ac5f58e1fa21fe3286c609251aa44ec344a959a",
+    "operator_terminal.py":"d06c56f236f059fc87520a0f0054ab7b6b4a76f234cc1dbab475b1ac966bbc0d",
+    "test_operator_terminal.py":"1729d9e37700428a1f92aff22ac131b74b2297ab47e740d5a04045dd4510ff4d",
+}
+AFTER.update(OVERLAY)
 UNITS={
     "avc-mcp-adapter-recover.service": "5b31ed3137af9c8ddc82aeacd70ffebbcfeec9cf1819888ad62714125a64a10a",
     "avc-mcp-adapter-recover.timer": "5e7100f9085b2f885334cfdbe1d4042f5dd554e03f9d4f05d9e2355cb2b17a51",
@@ -200,7 +208,8 @@ def ci():
           jobs["jobs"][0]["conclusion"]=="success","CI job mismatch")
 def stage(d):
     for name,h in AFTER.items():
-        raw=get(f"https://raw.githubusercontent.com/{REPO}/{REV}/deploy/auth0-mcp/{name}")
+        source_revision=GATEWAY_REV if name in OVERLAY else REV
+        raw=get(f"https://raw.githubusercontent.com/{REPO}/{source_revision}/deploy/auth0-mcp/{name}")
         check(sha(raw)==h,"Candidate mismatch "+name)
         p=d/name
         p.write_bytes(raw)
@@ -208,7 +217,7 @@ def stage(d):
     d.chmod(0o755)
     subprocess.run(["/usr/sbin/runuser","-u","avc-auth0-mcp","--","/usr/bin/env","-i","PATH=/usr/bin:/bin",
         "HOME=/nonexistent",str(DEST/"venv/bin/python"),"-B","-m","unittest","-q","test_adapter_update",
-        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2"],check=True,cwd=d,env=ENV,timeout=100)
+        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2","test_operator_terminal"],check=True,cwd=d,env=ENV,timeout=100)
     verify(d,AFTER)
 def sync(d):
     fd=os.open(d,os.O_DIRECTORY)
@@ -272,7 +281,9 @@ def install_guard(d):
     check(json.loads((GUARD/"plan.json").read_bytes())==guard_plan(),"Recovery plan mismatch")
 
 def preflight():
-    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):safe(d)
+    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):
+        if d==TRUST and not os.path.lexists(d):continue
+        safe(d)
     verify(DEST,BEFORE);verify(SYSTEM,UNITS)
     require_complete()
     check(not os.path.lexists(journal()),"Complement journal exists; recovery required")
@@ -391,6 +402,10 @@ def apply(d,backup):
         run("systemctl","stop",MCP,SOCK)
         idle();verify(DEST,BEFORE)
         account()
+        if not os.path.lexists(TRUST):
+            TRUST.mkdir(mode=0o700)
+            sync(TRUST.parent)
+        safe(TRUST)
         initialize_data()
         for name,root in EXTRA.items():replace(d/name,root/name)
         for n in CHANGES:replace(d/n,DEST/n)
@@ -422,7 +437,9 @@ def main():
     os.umask(0o077)
     check(os.geteuid()==0 and platform.node()==HOST and platform.machine()=="x86_64" and sys.stdin.isatty() and sys.argv[1:] in ([],["--recover"]),"Invalid host or session")
     check('VERSION_ID="22.04"' in Path("/etc/os-release").read_text(),"Unexpected OS")
-    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):safe(d)
+    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):
+        if d==TRUST and not os.path.lexists(d):continue
+        safe(d)
     require_complete()
     if sys.argv[1:]==["--recover"]:
         check(input("Digite RECUPERAR-AVC-COMPLEMENTO após revisão independente: ")=="RECUPERAR-AVC-COMPLEMENTO","Cancelled")
