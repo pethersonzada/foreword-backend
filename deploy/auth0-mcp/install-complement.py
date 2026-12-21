@@ -116,12 +116,15 @@ AFTER={
     "worker_start.payload": "26aea0e36f8c8093db126fd3850e3d1cc5c3c6bb95cfbf5db89b4de99dc60360",
     "worker_stop.payload": "517322b1a187b01a0daa7b67e132c47e9e28b00a7412b303c85981403c3ada40"
 }
-GATEWAY_REV="aaddf75a3cb1b85ea1d04c13865ea7064885470c"
+GATEWAY_REV="31b0066d5498bba27a305dec4e82db41a21e9357"
+GATEWAY_RUN=50792584129
 OVERLAY={
     "admin_tools.py":"f9663170e4da1c96a670a322786d09ecc6f69d28bf91e071cd3d5e334701e5be",
     "broker.py":"285387c621e652e2dd5082242ac5f58e1fa21fe3286c609251aa44ec344a959a",
     "operator_terminal.py":"d06c56f236f059fc87520a0f0054ab7b6b4a76f234cc1dbab475b1ac966bbc0d",
     "test_operator_terminal.py":"1729d9e37700428a1f92aff22ac131b74b2297ab47e740d5a04045dd4510ff4d",
+    "test_adapter_update.py":"5f23e93b443e29f51f59a1365de7f09bddff5cfa73c6da85f8612a1cf5258b2e",
+    "complement_recovery.py":"2beaafcfe80b22023566d9b36d748d745fcb8b2c4d63da0cbd6a79f29afef461",
 }
 AFTER.update(OVERLAY)
 UNITS={
@@ -206,6 +209,19 @@ def ci():
     jobs=json.loads(get(url+"/jobs?per_page=5"))
     check(jobs["total_count"]==1 and len(jobs["jobs"])==1 and jobs["jobs"][0]["name"]=="regression" and
           jobs["jobs"][0]["conclusion"]=="success","CI job mismatch")
+def ci_gateway():
+    url=f"https://api.github.com/repos/{REPO}/actions/runs/{GATEWAY_RUN}"
+    r=json.loads(get(url))
+    check(r["id"]==GATEWAY_RUN and r["head_sha"]==GATEWAY_REV
+          and r["head_repository"]["full_name"]==REPO and r["event"]=="push"
+          and r["status"]=="completed" and r["conclusion"]=="success"
+          and r["path"]==".github/workflows/foreword-operator-gateway.yml",
+          "Gateway CI mismatch")
+    jobs=json.loads(get(url+"/jobs?per_page=5"))
+    check(jobs["total_count"]==1 and len(jobs["jobs"])==1
+          and jobs["jobs"][0]["name"]=="operator"
+          and jobs["jobs"][0]["conclusion"]=="success","Gateway tests not approved")
+
 def stage(d):
     for name,h in AFTER.items():
         source_revision=GATEWAY_REV if name in OVERLAY else REV
@@ -483,7 +499,7 @@ def main():
         check(input("Digite RECUPERAR-AVC-COMPLEMENTO após revisão independente: ")=="RECUPERAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         idle();recover(journal());return
-    preflight();ci()
+    preflight();ci();ci_gateway()
     with tempfile.TemporaryDirectory(prefix="avc-complement-",dir="/var/tmp") as tmp:
         d=Path(tmp);stage(d)
         print("Complement",REV,"CI",RUN_ID,"Roles:",", ".join(ROLES),"No role executed during installation")
