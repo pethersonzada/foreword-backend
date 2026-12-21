@@ -69,7 +69,11 @@ def unit_args(argv,unit):
         "AmbientCapabilities=","IPAddressDeny=any",
     ]
     for path in HIDDEN:
-        if pathlib.Path(path).exists():
+        try:
+            present=pathlib.Path(path).exists()
+        except (OSError,PermissionError):
+            present=False
+        if present:
             props.append("InaccessiblePaths="+path)
     command=["/usr/bin/systemd-run","--quiet","--wait","--collect","--pipe",
              "--unit="+unit]
