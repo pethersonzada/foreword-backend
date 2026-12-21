@@ -35,7 +35,7 @@ def require_complete():
     for name in GUARD_ASSETS:check(name in AFTER and len(AFTER[name])==64,"Incomplete recovery asset: "+name)
 USER="avc-restore"
 CHANGES=("broker.py","admin_tools.py","release_control.py","maintenance_v2.py","update_tools.py")
-EXTRA={"worker-launch.py":DEST,"operator_terminal.py":DEST,"ai-video-worker.service":SYSTEM}
+EXTRA={"worker-launch.py":DEST,"operator_terminal.py":DEST,"operator_inspection.py":DEST,"ai-video-worker.service":SYSTEM}
 GUARD=TRUST.parent/"complement-recovery"
 GUARD_ASSETS=("complement_recovery.py","avc-complement-recovery.service","complement-recovery.conf")
 BEFORE={
@@ -129,15 +129,17 @@ PATCHED=frozenset({
     "maintenance_v2.py","complement_roles.py","test_android_signing.py",
     "test_complement_roles.py","test_review_parameters.py"
 })
-GATEWAY_REV="64dbe5141065f6a856a4d726d333d0f62722d655"
-GATEWAY_RUN=50793468259
+GATEWAY_REV="f817275684f47301696d9dbe65f236e3e138737b"
+GATEWAY_RUN=50795428214
 OVERLAY={
-    "admin_tools.py":"f9663170e4da1c96a670a322786d09ecc6f69d28bf91e071cd3d5e334701e5be",
-    "broker.py":"285387c621e652e2dd5082242ac5f58e1fa21fe3286c609251aa44ec344a959a",
+    "test_operator_inspection.py":"b3dab2585875e5cdfacde77f51fbc958fd7b4d16417fc9068129510039873ef4",
+    "operator_inspection.py":"e5a4dab4617915e441c2fae7d4df95fa1ede15b3645d655116c81acd7b57b9ea",
+    "admin_tools.py":"15176226e721018607e07a8684722e85ffa9729e69488fa242244c966dc9c43a",
+    "broker.py":"d27757b94c00ac871caf5b02bc2cea9da66ef3c6862e384fb8f2594d749499c3",
     "operator_terminal.py":"da05c9dedef633e64164c4911e2f39942148f0f4fadd522e82b5ae7b81f222f7",
     "test_operator_terminal.py":"95a5b70c28c5884592ce23a64e3cac1fd7b662aca925df885f2dcdabe65a2fbb",
-    "test_adapter_update.py":"5f23e93b443e29f51f59a1365de7f09bddff5cfa73c6da85f8612a1cf5258b2e",
-    "complement_recovery.py":"2beaafcfe80b22023566d9b36d748d745fcb8b2c4d63da0cbd6a79f29afef461",
+    "test_adapter_update.py":"e41a0d5baaab120a83e7ecae3df96037fab0f77ada7ba1754c8c7f44b354b317",
+    "complement_recovery.py":"3501d633c15c3ed66880437ee82c762e92ac239ae82823a1fd3c0faeb93f5243",
 }
 AFTER.update(OVERLAY)
 UNITS={
@@ -238,7 +240,7 @@ def verify_composed_ci():
     verify_extra_ci(PATCH_RUN,PATCH_REV,
        ".github/workflows/avc-complement-restore.yml","regression")
     verify_extra_ci(GATEWAY_RUN,GATEWAY_REV,
-       ".github/workflows/foreword-operator-gateway.yml","operator")
+       ".github/workflows/foreword-operator-assets.yml","assets")
 
 def stage(d):
     for name,h in AFTER.items():
@@ -251,7 +253,7 @@ def stage(d):
     d.chmod(0o755)
     subprocess.run(["/usr/sbin/runuser","-u","avc-auth0-mcp","--","/usr/bin/env","-i","PATH=/usr/bin:/bin",
         "HOME=/nonexistent",str(DEST/"venv/bin/python"),"-B","-m","unittest","-q","test_adapter_update",
-        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2","test_operator_terminal"],check=True,cwd=d,env=ENV,timeout=100)
+        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2","test_operator_terminal","test_operator_inspection"],check=True,cwd=d,env=ENV,timeout=100)
     verify(d,AFTER)
 def sync(d):
     fd=os.open(d,os.O_DIRECTORY)
