@@ -116,12 +116,12 @@ AFTER={
     "worker_start.payload": "26aea0e36f8c8093db126fd3850e3d1cc5c3c6bb95cfbf5db89b4de99dc60360",
     "worker_stop.payload": "517322b1a187b01a0daa7b67e132c47e9e28b00a7412b303c85981403c3ada40"
 }
-GATEWAY_REV="31b0066d5498bba27a305dec4e82db41a21e9357"
-GATEWAY_RUN=50792584129
+GATEWAY_REV="5daf9498596ca296e9d34286269f319441ce509c"
+GATEWAY_RUN=50792813141
 OVERLAY={
     "admin_tools.py":"f9663170e4da1c96a670a322786d09ecc6f69d28bf91e071cd3d5e334701e5be",
     "broker.py":"285387c621e652e2dd5082242ac5f58e1fa21fe3286c609251aa44ec344a959a",
-    "operator_terminal.py":"d06c56f236f059fc87520a0f0054ab7b6b4a76f234cc1dbab475b1ac966bbc0d",
+    "operator_terminal.py":"8353884aaafd8a0b8e42beed0111971c745a1b555f87e2f784b83339aa3c8efa",
     "test_operator_terminal.py":"1729d9e37700428a1f92aff22ac131b74b2297ab47e740d5a04045dd4510ff4d",
     "test_adapter_update.py":"5f23e93b443e29f51f59a1365de7f09bddff5cfa73c6da85f8612a1cf5258b2e",
     "complement_recovery.py":"2beaafcfe80b22023566d9b36d748d745fcb8b2c4d63da0cbd6a79f29afef461",
