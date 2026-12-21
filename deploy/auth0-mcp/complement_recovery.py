@@ -17,7 +17,7 @@ CONTROL=Path("/etc/avc-auth0-mcp/complement-recovery")
 LOCK=Path("/run/lock/ai-video-ops.lock")
 CHANGES=("broker.py","admin_tools.py","release_control.py","maintenance_v2.py","update_tools.py")
 ROLES=("worker_start","worker_stop","worker_restart","package_upgrade","worker_release","worker_revert","migration","restore_rehearsal","publish_android","job_generate","job_cancel","job_resume","project_apply","project_restore")
-EXTRA=("worker-launch.py","operator_terminal.py","ai-video-worker.service")
+EXTRA=("worker-launch.py","operator_terminal.py","operator_inspection.py","ai-video-worker.service")
 HEX=re.compile("[a-f0-9]{64}")
 
 def require(ok,reason):
@@ -86,7 +86,7 @@ def new_targets(p):
             expect={"role":role,"revision":p["revision"],"unit_sha256":p["after"][unit],"artifact_sha256":p["after"][role+".payload"]}
             require(set(data)==set(expect)|{"expires"} and all(data[k]==v for k,v in expect.items()) and type(data["expires"]) is int,"role manifest changed")
             yield m
-    for path,name in ((DEST/"worker-launch.py","worker-launch.py"),(DEST/"operator_terminal.py","operator_terminal.py"),(SYSTEM/"ai-video-worker.service","ai-video-worker.service")):
+    for path,name in ((DEST/"worker-launch.py","worker-launch.py"),(DEST/"operator_terminal.py","operator_terminal.py"),(DEST/"operator_inspection.py","operator_inspection.py"),(SYSTEM/"ai-video-worker.service","ai-video-worker.service")):
         if os.path.lexists(path):
             require(digest(read(path))==p["after"][name],"auxiliary changed")
             yield path
