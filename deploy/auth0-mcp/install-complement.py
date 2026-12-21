@@ -6,7 +6,10 @@ REV="0b9c00b658d9844196617516eff7704a23f5636f"
 RUN_ID=50504037001
 WORKFLOW=".github/workflows/avc-complement-restore.yml"
 WORKFLOW_SHA="3c86b5f559e01a87b77d1525c3466e303dc2b997c069f7cdaaa785dd75c8b59c"
-REPO="pethersonzada/ai-video-creator-backend"
+REPO="pethersonzada/foreword-backend"
+REPO_ID=1494424229
+# Must be set only after the updated source CI and digest seal.
+SEALED=False
 HOST="instance-hunter-amd-84a37a26"
 URL="https://137-131-243-114.sslip.io"
 DEST=Path("/opt/avc-auth0-mcp")
@@ -14,6 +17,9 @@ STATE=Path("/var/lib/avc-admin-control")
 BACKUPS=Path("/var/backups/avc-auth0-mcp")
 SYSTEM=Path("/etc/systemd/system")
 TRUST=Path("/etc/avc-auth0-mcp/reviewed")
+PREPARED=Path("/var/lib/foreword-prepared")
+SIGNER_ROOT=Path("/var/lib/avc-android-release")
+ANDROID_CERT_SHA="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
 MCP="avc-auth0-mcp.service"
 SOCK="avc-admin-broker.socket"
 # All required roles must be pinned together in the final immutable manifest.
@@ -143,7 +149,7 @@ def lock(p):
     fd=os.open(p,os.O_RDWR|os.O_NOFOLLOW|os.O_CREAT|os.O_CLOEXEC,0o600)
     LOCKS.append(fd)
     st=os.fstat(fd)
-    check(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022,"Unsafe lock")
+    check(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022 and st.st_nlink==1,"Unsafe lock "+str(p))
     fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
 def idle():
     check(run("systemctl","show","ai-video-worker.service","-p","ActiveState","--value") in ("inactive","failed"),"Worker active")
@@ -192,7 +198,7 @@ def ci():
     url=f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}"
     r=json.loads(get(url))
     check(r["id"]==RUN_ID and r["head_sha"]==REV and r["head_branch"]=="infra/avc-complement-restore-20261218" and
-          r["head_repository"]["full_name"]==REPO and r["event"]=="push" and r["status"]=="completed" and
+          r["head_repository"]["id"]==REPO_ID and r["head_repository"]["full_name"] in (REPO,"pethersonzada/ai-video-creator-backend") and r["event"]=="push" and r["status"]=="completed" and
           r["conclusion"]=="success" and r["path"]==WORKFLOW,"CI mismatch")
     check(sha(get(f"https://raw.githubusercontent.com/{REPO}/{REV}/{WORKFLOW}"))==WORKFLOW_SHA,"CI workflow mismatch")
     jobs=json.loads(get(url+"/jobs?per_page=5"))
@@ -271,8 +277,50 @@ def install_guard(d):
     for u in (MCP,SOCK):verify(SYSTEM/(u+".d"),{"90-avc-complement-recovery.conf":AFTER["complement-recovery.conf"]})
     check(json.loads((GUARD/"plan.json").read_bytes())==guard_plan(),"Recovery plan mismatch")
 
+def optional_trust():
+    safe(TRUST.parent.parent)
+    for p in (TRUST.parent,TRUST):
+        if os.path.lexists(p):safe(p)
+
+def ensure_trust():
+    optional_trust()
+    for p in (TRUST.parent,TRUST):
+        if not os.path.lexists(p):
+            p.mkdir(mode=0o700);sync(p.parent)
+        safe(p)
+
+def certificate_bytes():
+    # Only public material is read; no access to private key or passphrase.
+    safe(SIGNER_ROOT.parent)
+    owner=pwd.getpwnam("avc-android-publish").pw_uid
+    rootfd=os.open(SIGNER_ROOT,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+    try:
+        st=os.fstat(rootfd)
+        check(st.st_uid in (0,owner) and not st.st_mode&0o022,"Unsafe Android certificate directory")
+        fd=os.open("owner-cert.der",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=rootfd)
+        with os.fdopen(fd,"rb") as f:
+            st=os.fstat(f.fileno())
+            check(stat.S_ISREG(st.st_mode) and st.st_uid in (0,owner) and st.st_nlink==1
+                  and not st.st_mode&0o022 and 0<st.st_size<=65536,"Unsafe public Android certificate")
+            raw=f.read(65537)
+        check(len(raw)==st.st_size and sha(raw)==ANDROID_CERT_SHA,"Permanent Android certificate mismatch")
+        return raw
+    finally:os.close(rootfd)
+
+def ensure_certificate(d):
+    raw=certificate_bytes()
+    dest=TRUST/"android-owner-cert.der"
+    if os.path.lexists(dest):
+        verify(TRUST,{dest.name:ANDROID_CERT_SHA})
+    else:
+        src=d/dest.name;src.write_bytes(raw);src.chmod(0o600)
+        replace(src,dest)
+        verify(TRUST,{dest.name:ANDROID_CERT_SHA})
+
 def preflight():
-    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):safe(d)
+    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM):safe(d)
+    optional_trust()
+    certificate_bytes()
     verify(DEST,BEFORE);verify(SYSTEM,UNITS)
     require_complete()
     check(not os.path.lexists(journal()),"Complement journal exists; recovery required")
@@ -291,7 +339,7 @@ def account_for(name):
         u=pwd.getpwnam(name)
     check(0<u.pw_uid<1000 and u.pw_shell=="/usr/sbin/nologin" and u.pw_dir=="/nonexistent" and set(os.getgrouplist(name,u.pw_gid))=={u.pw_gid},"Unsafe rehearsal user")
 def account():
-    for name in (USER,"avc-sign","avc-verify"):account_for(name)
+    for name in (USER,"avc-verify"):account_for(name)
 
 def initialize_data():
     # No adoption or permission widening on existing directories.
@@ -301,6 +349,8 @@ def initialize_data():
             p.mkdir(mode=0o700);os.chown(p,uid,gid);p.chmod(mode);sync(p.parent)
         st=p.lstat()
         check(p.resolve()==p and stat.S_ISDIR(st.st_mode) and (st.st_uid,st.st_gid,stat.S_IMODE(st.st_mode))==(uid,gid,mode),"Unexpected data directory "+str(p))
+    directory(PREPARED,0,0,0o700)
+    directory(STATE/"android-publication",0,0,0o700)
     root=Path("/var/lib/ai-video-creator")
     directory(root,0,0,0o755)
     directory(root/"artifacts",0,api.pw_gid,0o750)
@@ -392,6 +442,7 @@ def apply(d,backup):
         idle();verify(DEST,BEFORE)
         account()
         initialize_data()
+        ensure_certificate(d)
         for name,root in EXTRA.items():replace(d/name,root/name)
         for n in CHANGES:replace(d/n,DEST/n)
         for role in ROLES:
@@ -422,12 +473,14 @@ def main():
     os.umask(0o077)
     check(os.geteuid()==0 and platform.node()==HOST and platform.machine()=="x86_64" and sys.stdin.isatty() and sys.argv[1:] in ([],["--recover"]),"Invalid host or session")
     check('VERSION_ID="22.04"' in Path("/etc/os-release").read_text(),"Unexpected OS")
-    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM,TRUST,TRUST.parent):safe(d)
+    check(SEALED,"Unsealed complement candidate; installation forbidden")
+    for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM):safe(d)
+    optional_trust()
     require_complete()
     if sys.argv[1:]==["--recover"]:
         check(input("Digite RECUPERAR-AVC-COMPLEMENTO após revisão independente: ")=="RECUPERAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
-        idle();recover(journal());return
+        safe(TRUST);idle();recover(journal());return
     preflight();ci()
     with tempfile.TemporaryDirectory(prefix="avc-complement-",dir="/var/tmp") as tmp:
         d=Path(tmp);stage(d)
@@ -435,6 +488,7 @@ def main():
         check(input("Após revisão independente digite INSTALAR-AVC-COMPLEMENTO: ")=="INSTALAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         preflight();verify(d,AFTER)
+        ensure_trust()
         install_guard(d)
         backup=journal();backup.mkdir(mode=0o700);sync(BACKUPS)
         def interrupted(*args):raise InterruptedError()
