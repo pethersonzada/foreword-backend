@@ -22,7 +22,7 @@ class InstallerTests(unittest.TestCase):
             old[n]=i.sha((self.dest/n).read_bytes());new[n]=i.sha((self.stage/n).read_bytes())
         for n in (name for role in i.ROLES for name in i.role_assets(role)):
             (self.stage/n).write_bytes(("new:"+n).encode());new[n]=i.sha((self.stage/n).read_bytes())
-        extra={"worker-launch.py":self.dest,"ai-video-worker.service":self.system}
+        extra={"worker-launch.py":self.dest,"operator_terminal.py":self.dest,"ai-video-worker.service":self.system}
         for n in extra:
             (self.stage/n).write_bytes(("new:"+n).encode());new[n]=i.sha((self.stage/n).read_bytes())
         for n in i.GUARD_ASSETS:
