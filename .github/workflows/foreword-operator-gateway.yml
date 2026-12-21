@@ -31,6 +31,23 @@ jobs:
       - name: Pinned operator asset SHA256 values
         working-directory: deploy/auth0-mcp
         run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py test_adapter_update.py install-complement.py
+      - name: Verify complete installer SHA256 seal against repository bytes
+        working-directory: deploy/auth0-mcp
+        run: |
+          python3 -B - <<'PY'
+          import importlib.util,hashlib,pathlib
+          spec=importlib.util.spec_from_file_location("installer","install-complement.py")
+          i=importlib.util.module_from_spec(spec);spec.loader.exec_module(i)
+          i.require_complete()
+          for name,expected in i.AFTER.items():
+              source=pathlib.Path(name)
+              if not source.is_file():
+                  raise SystemExit("Missing pinned asset: "+name)
+              actual=hashlib.sha256(source.read_bytes()).hexdigest()
+              if actual!=expected:
+                  raise SystemExit("Mismatched pinned asset: "+name)
+          print("PASS:",len(i.AFTER),"pinned files match immutable manifest")
+          PY
       - name: Root fixture for transactional installer and recovery
         working-directory: deploy/auth0-mcp
         run: |
