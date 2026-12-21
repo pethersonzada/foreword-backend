@@ -52,6 +52,18 @@ class InstallerTests(unittest.TestCase):
             payload,unit=i.role_assets(role)
             self.assertFalse((self.trust/(role+".json")).exists())
             self.assertFalse((self.system/unit).exists())
+    def test_repeat_install_is_read_only_verification(self):
+        # A committed installation must not overwrite existing files or
+        # manufacture another privileged transaction when invoked again.
+        i.install_guard(self.stage)
+        i.apply(self.stage,self.backup)
+        with patch.object(i,"journal",return_value=self.backup):
+            before=(self.dest/"broker.py").read_bytes()
+            i.verify_applied()
+            self.assertEqual((self.dest/"broker.py").read_bytes(),before)
+            (self.dest/"broker.py").write_bytes(b"tamper")
+            with self.assertRaises(RuntimeError):i.verify_applied()
+
     def test_recovery_before_backup_finished(self):
         (self.backup/i.CHANGES[0]).write_bytes(b"partial")
         i.recover(self.backup)
