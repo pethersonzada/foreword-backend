@@ -8,6 +8,7 @@ i=importlib.util.module_from_spec(spec);spec.loader.exec_module(i)
 @unittest.skipUnless(os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")=="true","isolated root runner only")
 class InstallerTests(unittest.TestCase):
     def setUp(self):
+        self.real_certificate=i.ensure_certificate
         self.t=tempfile.TemporaryDirectory();self.addCleanup(self.t.cleanup)
         root=Path(self.t.name)
         self.stage=root/"stage";self.stage.mkdir()
@@ -49,6 +50,23 @@ class InstallerTests(unittest.TestCase):
         self.trust.chmod(0o777)
         with self.assertRaisesRegex(RuntimeError,"Unsafe directory"):i.ensure_trust()
         self.assertEqual(self.trust.stat().st_mode&0o777,0o777)
+    def test_certificate_fingerprint_and_symlink_rejected(self):
+        from types import SimpleNamespace
+        signer=self.trust.parent/"signer";signer.mkdir(mode=0o700)
+        cert=signer/"owner-cert.der";raw=b"fixture-public-cert";cert.write_bytes(raw);cert.chmod(0o600)
+        key=signer/"avc-owner.p12";key.write_bytes(b"not copied")
+        with patch.object(i,"SIGNER_ROOT",signer),patch.object(i,"ANDROID_CERT_SHA",i.sha(raw)),patch.object(i.pwd,"getpwnam",return_value=SimpleNamespace(pw_uid=321)):
+            self.real_certificate(self.stage)
+            dest=self.trust/"android-owner-cert.der"
+            self.assertEqual(dest.read_bytes(),raw)
+            self.assertEqual(dest.stat().st_mode&0o777,0o600)
+            self.assertFalse((self.trust/key.name).exists())
+            cert.write_bytes(b"wrong")
+            with self.assertRaisesRegex(RuntimeError,"Permanent Android certificate mismatch"):self.real_certificate(self.stage)
+            cert.unlink();cert.symlink_to(dest)
+            with self.assertRaises(OSError):self.real_certificate(self.stage)
+            self.assertEqual(dest.read_bytes(),raw)
+
     def test_apply_and_manual_restore(self):
         i.apply(self.stage,self.backup)
         for role in i.ROLES:
