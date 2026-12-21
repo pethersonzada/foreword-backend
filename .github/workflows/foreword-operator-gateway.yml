@@ -10,6 +10,7 @@ on:
       - 'deploy/auth0-mcp/complement_recovery.py'
       - 'deploy/auth0-mcp/test_complement_installer.py'
       - 'deploy/auth0-mcp/test_complement_recovery.py'
+      - 'deploy/auth0-mcp/test_oracle_permissions.py'
       - 'deploy/auth0-mcp/test_adapter_update.py'
       - 'deploy/auth0-mcp/broker.py'
       - '.github/workflows/foreword-operator-gateway.yml'
@@ -58,6 +59,11 @@ jobs:
         working-directory: deploy/auth0-mcp
         run: |
           sudo env GITHUB_ACTIONS=true /usr/bin/python3 -B -m unittest -v test_complement_installer test_complement_recovery
+      - name: Oracle 22.04 permission, group, inode and lock acceptance fixtures
+        working-directory: deploy/auth0-mcp
+        run: |
+          sudo groupadd --system avc-android-publish
+          sudo env GITHUB_ACTIONS=true /usr/bin/python3 -B -m unittest -v test_oracle_permissions
       - name: Full backend MCP regression
         run: |
           python3 -m pip install -r deploy/auth0-mcp/requirements.txt
