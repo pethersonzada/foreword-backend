@@ -10,7 +10,10 @@ import os
 import pathlib
 import re
 import secrets
+import selectors
+import signal
 import subprocess
+import time
 
 SAFE_ROOTS=("/usr/bin/","/usr/sbin/","/bin/","/sbin/")
 BLOCKED=("sudo","su","runuser","pkexec","setpriv","nsenter","unshare","mount","umount",
@@ -92,15 +95,48 @@ def redact(text):
                 "[REDACTED PRIVATE KEY]",text,flags=re.S)
     return text[:MAX_OUTPUT]
 
+def bounded_capture(command):
+    """Never buffer an untrusted subprocess's unbounded stdout in the broker."""
+    p=subprocess.Popen(command,cwd="/",env=ENV,stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                       start_new_session=True)
+    output=bytearray()
+    deadline=time.monotonic()+TIMEOUT
+    selector=selectors.DefaultSelector()
+    selector.register(p.stdout,selectors.EVENT_READ)
+    try:
+        while selector.get_map():
+            if time.monotonic()>=deadline:
+                raise TimeoutError("terminal timeout")
+            for key,_ in selector.select(timeout=min(.25,max(.01,deadline-time.monotonic()))):
+                block=os.read(key.fileobj.fileno(),4096)
+                if not block:
+                    selector.unregister(key.fileobj)
+                    break
+                if len(output)+len(block)>MAX_OUTPUT:
+                    raise RuntimeError("terminal output exceeded safe limit")
+                output.extend(block)
+        return subprocess.CompletedProcess(command,p.wait(timeout=2),bytes(output))
+    finally:
+        selector.close()
+        if p.poll() is None:
+            try:os.killpg(p.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
+            p.wait(timeout=2)
+        p.stdout.close()
+
 def execute(argv,run=None):
     safe=validate_argv(argv)
     unit="foreword-diag-"+secrets.token_hex(8)
     command=unit_args(safe,unit)
     # A hostile process cannot become a background host daemon: its transient
     # cgroup is limited by TasksMax and RuntimeMaxSec.
-    proc=(run or subprocess.run)(command,cwd="/",env=ENV,
-        stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-        timeout=TIMEOUT,check=False)
+    if run is None:
+        proc=bounded_capture(command)
+    else:
+        proc=run(command,cwd="/",env=ENV,stdin=subprocess.DEVNULL,
+                 stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                 timeout=TIMEOUT,check=False)
     raw=proc.stdout or b""
     if len(raw)>1024*1024:
         raise RuntimeError("terminal output exceeded safe limit")
