@@ -10,6 +10,7 @@ on:
       - 'deploy/auth0-mcp/complement_recovery.py'
       - 'deploy/auth0-mcp/test_complement_installer.py'
       - 'deploy/auth0-mcp/test_complement_recovery.py'
+      - 'deploy/auth0-mcp/test_adapter_update.py'
       - 'deploy/auth0-mcp/broker.py'
       - '.github/workflows/foreword-operator-gateway.yml'
 permissions:
@@ -29,7 +30,7 @@ jobs:
           env -i PATH=/usr/bin:/bin HOME=/nonexistent python3 -B -m unittest -v test_operator_terminal
       - name: Pinned operator asset SHA256 values
         working-directory: deploy/auth0-mcp
-        run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py
+        run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py test_adapter_update.py
       - name: Root fixture for transactional installer and recovery
         working-directory: deploy/auth0-mcp
         run: |
