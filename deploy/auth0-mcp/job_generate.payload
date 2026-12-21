@@ -26,7 +26,7 @@ def verify_compatibility(current,secure_read,base=Path("/opt/avc-render")):
     if hashlib.sha256(raw).hexdigest()!=selected["manifest_sha256"]:
         raise ValueError("worker manifest integrity")
     files=json.loads(raw)["files"]
-    for name in ("render_worker.py","cinema_direction.py","render_media.py"):
+    for name in ("render_worker.py","cinema_direction.py","render_media.py","render_capacity.py"):
         if hashlib.sha256(secure_read(current/name,262144)).hexdigest()!=files.get("backend/"+name):
             raise ValueError("worker/backend contract mismatch")
 
