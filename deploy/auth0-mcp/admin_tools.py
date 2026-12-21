@@ -80,6 +80,13 @@ def register(mcp,SCOPE,TOKEN,STATE,slots):
         async def tool()->dict:return await remote({"kind":"read","operation":name},scope)
         add(name,tool,"Read fixed AVC diagnostic: "+name+". No arbitrary commands or confidential data.",["infra:read",scope])
     for name,scope in READ_OPS.items():register_read(name,scope)
+    async def terminal_run(argv:list[str])->dict:
+        """Run a bounded command inside a non-root, network-isolated transient unit."""
+        return await remote({"kind":"terminal","operation":"terminal_run","argv":argv},"infra:system")
+    add("terminal_run",terminal_run,
+        "Diagnostic argv in isolated non-root systemd sandbox; no shell privileges, network or production writes.",
+        ["infra:read","infra:system"],write=False)
+
     async def auth_scopes()->dict:return {"scopes":sorted(SCOPE.get())}
     add("auth_scopes",auth_scopes,"Read validated OAuth scopes only; no token disclosure.",["infra:read"])
     async def workspace_list()->dict:
