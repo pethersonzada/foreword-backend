@@ -16,6 +16,14 @@ REQUIRED_ROLES = frozenset({
     "project_apply", "project_restore",
 })
 IMPLEMENTED_ROLES = REQUIRED_ROLES
+# These advertised roles are intentionally outside this sealed installer.
+# The first two retain their separately reviewed legacy routes; the other
+# four lack a reviewed host-specific mutation and rollback plan.
+UNPROVISIONED_ROLES = frozenset({
+    "backend_release", "backend_revert", "restore_production",
+    "publish_web", "caddy_apply", "firewall_apply",
+})
+
 
 def unit_name(role):
     if role not in REQUIRED_ROLES:
