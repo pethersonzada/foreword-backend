@@ -31,6 +31,7 @@ class ParameterTests(unittest.TestCase):
     def test_android_bound_to_signed_manifest_and_both_channels(self):
         good={"artifact_sha256":"a"*64,"manifest_sha256":"b"*64,"before_sha256":"c"*64,"stable_sha256":"d"*64,"version_code":37}
         self.assertEqual(v.validate_parameters("publish_android",good),good)
+        self.assertEqual(v.validate_parameters("publish_android",{**good,"stable_sha256":None}),{**good,"stable_sha256":None})
         for key in good:
             bad=dict(good);del bad[key]
             with self.subTest(key=key),self.assertRaises(ValueError):v.validate_parameters("publish_android",bad)
