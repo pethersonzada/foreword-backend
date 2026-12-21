@@ -23,7 +23,7 @@ class InstallerTests(unittest.TestCase):
             old[n]=i.sha((self.dest/n).read_bytes());new[n]=i.sha((self.stage/n).read_bytes())
         for n in (name for role in i.ROLES for name in i.role_assets(role)):
             (self.stage/n).write_bytes(("new:"+n).encode());new[n]=i.sha((self.stage/n).read_bytes())
-        extra={"worker-launch.py":self.dest,"ai-video-worker.service":self.system}
+        extra={"worker-launch.py":self.dest,"operator_terminal.py":self.dest,"ai-video-worker.service":self.system}
         for n in extra:
             (self.stage/n).write_bytes(("new:"+n).encode());new[n]=i.sha((self.stage/n).read_bytes())
         for n in i.GUARD_ASSETS:
@@ -79,6 +79,16 @@ class InstallerTests(unittest.TestCase):
             payload,unit=i.role_assets(role)
             self.assertFalse((self.trust/(role+".json")).exists())
             self.assertFalse((self.system/unit).exists())
+    def test_repeat_install_is_read_only_verification(self):
+        i.install_guard(self.stage)
+        i.apply(self.stage,self.backup)
+        with patch.object(i,"journal",return_value=self.backup):
+            before=(self.dest/"broker.py").read_bytes()
+            i.verify_applied()
+            self.assertEqual((self.dest/"broker.py").read_bytes(),before)
+            (self.dest/"broker.py").write_bytes(b"tamper")
+            with self.assertRaises(RuntimeError):i.verify_applied()
+
     def test_recovery_before_backup_finished(self):
         (self.backup/i.CHANGES[0]).write_bytes(b"partial")
         i.recover(self.backup)
