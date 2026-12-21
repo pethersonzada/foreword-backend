@@ -111,7 +111,9 @@ class V2Tests(unittest.TestCase):
     def test_inventory(self):
         import server,policy
         names=set(server.TOOLS)|set(server.admin_tools.TOOL_NAMES)|set(server.update_tools.TOOL_NAMES)
-        self.assertEqual(len(names),32+len(v.SCOPES)+2)
+        self.assertIn("terminal_run",names)
+        self.assertIn("inspect_path",names)
+        self.assertEqual(len(names),34+len(v.SCOPES)+2)
         self.assertEqual(len(policy.SCOPES),11)
         self.assertTrue(set(v.SCOPES.values())<=policy.SCOPES)
         self.assertTrue({"infra:"+x for x in v.ROLES.values()}<=policy.SCOPES)

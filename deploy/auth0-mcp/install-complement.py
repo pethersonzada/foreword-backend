@@ -34,8 +34,8 @@ def require_complete():
     for name in EXTRA:check(name in AFTER and len(AFTER[name])==64,"Incomplete auxiliary manifest: "+name)
     for name in GUARD_ASSETS:check(name in AFTER and len(AFTER[name])==64,"Incomplete recovery asset: "+name)
 USER="avc-restore"
-CHANGES=("broker.py","release_control.py","maintenance_v2.py","update_tools.py")
-EXTRA={"worker-launch.py":DEST,"ai-video-worker.service":SYSTEM}
+CHANGES=("broker.py","admin_tools.py","release_control.py","maintenance_v2.py","update_tools.py")
+EXTRA={"worker-launch.py":DEST,"operator_terminal.py":DEST,"operator_inspection.py":DEST,"ai-video-worker.service":SYSTEM}
 GUARD=TRUST.parent/"complement-recovery"
 GUARD_ASSETS=("complement_recovery.py","avc-complement-recovery.service","complement-recovery.conf")
 BEFORE={
@@ -66,7 +66,7 @@ AFTER={
     "avc-reviewed-package-upgrade.service": "0a0f1eb9cb317918302dd8eaab0fc2f5ed6313d558fc8f616bf2742efa996800",
     "avc-reviewed-project-apply.service": "388d79d22bd1aeec9359ae5b5804d3a1c4182131a4bff44d57a0732a95cdc6b7",
     "avc-reviewed-project-restore.service": "5d25ef839349bd5e9258e5b5444417c4776576532fd570b59e7225a29b6b3ad9",
-    "avc-reviewed-publish-android.service": "ac4b948f880d2af9e7efde2ebe908ba5d9e25f69d084fd76e7820b6d418f47bc",
+    "avc-reviewed-publish-android.service": "ae5de8dff41a8fbd2f3205439cb136e24efc324df2eb16a16829ef5f700b36da",
     "avc-reviewed-restore-rehearsal.service": "9f444d0a2811b887677cc084546292ea56b8a7e901e05e4c2e1a2aaea0013c85",
     "avc-reviewed-worker-release.service": "98ee40d9de79386837d7f553f07a3c51ecef4469cb0e78e61439fed1006d7e13",
     "avc-reviewed-worker-restart.service": "32a35d202fc3f641630f389b659f57d30eacbf21a1ba6f1bdf24bbb0118ca895",
@@ -75,13 +75,13 @@ AFTER={
     "avc-reviewed-worker-stop.service": "4dbb119ebeb09a682181b87b29b1041cc875d63aecea01ba0a8852ebf8da5563",
     "backend-release.json": "abfe5497c390ebebb923e57a7afa7259a4d60aa284943ec1c1e82120c4fb248b",
     "broker.py": "90ca9237ff4c6fd6be68025ca0bac38cf509907658a83dd153327eb736ab9a26",
-    "complement_roles.py": "e0817c5e2c14bb6b90fd5d93d00044d8f6ced6dd55158223f40b3bc3f840ce5b",
+    "complement_roles.py": "564d734ded1c70bb19d61f8d189b561fdece715a1a86270725bca73e4c45b102",
     "install-v2.py": "61361eef39d0b6b03bbfb4b3eab3d9dbfd555f580c8a758471985b3acbeee949",
     "job_cancel.payload": "21a0a679e6c0f65d41068a6b14fde5bfe5f3101f55c236608306da2a21370c18",
     "job_generate.payload": "4e17972986cff40cd5ab39dd6f2b2cb28a946ccd905c46b1c9e4ac4ac056cdf5",
     "job_resume.payload": "45e47a4de126ab18cdcf98243e632f89d8dc73b6f892e3bbedf96184f8ec441a",
     "maintenance.sh": "fca9a87901957b3a1e0398b4bfdc0735f90b686753b62f87c0d4e9fcbda27d5b",
-    "maintenance_v2.py": "659211836853101cef8e7245670adb89c520da9b8b8f44dc283d1f55c43d0c69",
+    "maintenance_v2.py": "1358312918f863dc952feb5bc65ef07b84eb1f83b32d306fa3c042fb567de0e7",
     "migration.payload": "5293cd62919ae97ae908f59df6d31d1e495a5d2c9ef26084f08c51d1c69700d5",
     "operations.py": "5b920bdc0daa7843663a6ea3b675b4193cb6817a04bb2db725b214a9c603f4a7",
     "package_upgrade.payload": "cc88b30fdaf02f6ba6e0e458b660097236ce60bd896ba0b7514ec42afe936126",
@@ -90,7 +90,7 @@ AFTER={
     "policy.py": "ce843dd4c9e7e8fcad276999c3d93587a314c88753dba987290c37ea529680b0",
     "project_apply.payload": "0c5e0a30f42f7ef932ae6c30d503e29cc7df816694f6fe167fbcc11f7e82c340",
     "project_restore.payload": "8d316ba1b3afc4a5109e992da174c9d0a39f88dea3ac5482b867aaf72fb17a0e",
-    "publish_android.payload": "442c4dd1fab0ad80d69dca65d02ba3429bcbcfb48b58f2e882f0297df59d9db0",
+    "publish_android.payload": "e1d6e6af124ae04e5a78d5096568fc71c911f4ae225c2867ffe98e6bf324d3de",
     "release_control.py": "aedf0fa6062d7814e08c4878366c1dcd861eb75db3e2c2c31251f5b36bd45ce4",
     "release_selection.py": "588cb1eeed5e752c7e9950694f38f210d02677f9f21ee4c006683b0eef8b14eb",
     "render_action_body.py": "c0dabda7cbbb100ca571722f647629d85120b8b20eeee95007c17d954166f35c",
@@ -102,16 +102,16 @@ AFTER={
     "test-migration-fixture.sql": "b3d70bf1653abf02c040ea7f5ef2a7bde17936de8e764234227108d0521a457b",
     "test_adapter_update.py": "188ad5493e3c83fa257c47721662d801572eefaa80580731da5d496e18e72a00",
     "test_admin.py": "94da093d75be4b23609d471b7a440396cc019cd61091007eeaea949d5909d17b",
-    "test_android_signing.py": "176ebcf43c73f272c0c6e5c7b275cb1d6741f224df4fbcf5d01e58030defd02a",
+    "test_android_signing.py": "57b7db9ecc31aa877318052cbd3ef81d155c66b3c2af66a32c7813dc2eeddb4f",
     "test_bootstrap_v2.py": "f5c4d37fb55f98d2d76c51acf520b09825dee3981055d744c52df1095e98dedf",
-    "test_complement_roles.py": "ff19b98f417a1f4dc35fd4c5ef937dfcbe898c97b57a0a9f77a787ad3d58eb15",
+    "test_complement_roles.py": "b9f9de49aeaf250aa507164ad71f73965fd085dde5b2ac0c8ff9d9d666aa1a35",
     "test_new_reviewed_assets.py": "170462a2634901925d78bd116efe3764df8a1caf14a95c0d9b875dadb7e50367",
     "test_nginx.py": "1694720a0ef60840e07dfc63f5e2f8e0d4c4b82c2e6da5194679166d5d1d641e",
     "test_policy.py": "d059a9043fcd44d0606a9bf952dbfdee7190aa02c7d9c4e3e9f510c9fbac301a",
     "test_release_control.py": "7ec869f58759164dbe81a9b80a9e28e11479e4ed02107a9667c655122da29867",
     "test_render_actions.py": "c547a32a224394fe17b9795a1544816b30c329e59cc7c776e24e4e3be4c6eadd",
     "test_restore_integration.py": "5029e5c1af797ef112c1e491ab93b4a63049ff3783f34c4b3a7f6f355db1b5cd",
-    "test_review_parameters.py": "3c3f6a0321a02df3f8203349895724650e1f271dc322e67810789028baacfcbb",
+    "test_review_parameters.py": "8b436c2433742144ca5a929a6092b723b68cb649af711fbb00cfb3b987b51082",
     "test_reviewed_payloads.py": "a2213c33cbec0408427d41062e53020e2901c6fb45015097908d88f5396e056c",
     "test_server.py": "0794de12bc3cd6d8bfde7ee409d65b62982a84413f74c9636454398915486aa6",
     "update_tools.py": "2d826906a57d281fd7ba7606b67e64525d2f3b1e03f5a4772ad9d457a9948c3d",
@@ -122,6 +122,26 @@ AFTER={
     "worker_start.payload": "26aea0e36f8c8093db126fd3850e3d1cc5c3c6bb95cfbf5db89b4de99dc60360",
     "worker_stop.payload": "517322b1a187b01a0daa7b67e132c47e9e28b00a7412b303c85981403c3ada40"
 }
+PATCH_REV="d538c88aa2193bbb961fa94a6e6ea4037c0abac6"
+PATCH_RUN=50789560280
+PATCHED=frozenset({
+    "avc-reviewed-publish-android.service","publish_android.payload",
+    "maintenance_v2.py","complement_roles.py","test_android_signing.py",
+    "test_complement_roles.py","test_review_parameters.py"
+})
+GATEWAY_REV="f817275684f47301696d9dbe65f236e3e138737b"
+GATEWAY_RUN=50795428214
+OVERLAY={
+    "test_operator_inspection.py":"b3dab2585875e5cdfacde77f51fbc958fd7b4d16417fc9068129510039873ef4",
+    "operator_inspection.py":"e5a4dab4617915e441c2fae7d4df95fa1ede15b3645d655116c81acd7b57b9ea",
+    "admin_tools.py":"15176226e721018607e07a8684722e85ffa9729e69488fa242244c966dc9c43a",
+    "broker.py":"d27757b94c00ac871caf5b02bc2cea9da66ef3c6862e384fb8f2594d749499c3",
+    "operator_terminal.py":"da05c9dedef633e64164c4911e2f39942148f0f4fadd522e82b5ae7b81f222f7",
+    "test_operator_terminal.py":"95a5b70c28c5884592ce23a64e3cac1fd7b662aca925df885f2dcdabe65a2fbb",
+    "test_adapter_update.py":"e41a0d5baaab120a83e7ecae3df96037fab0f77ada7ba1754c8c7f44b354b317",
+    "complement_recovery.py":"3501d633c15c3ed66880437ee82c762e92ac239ae82823a1fd3c0faeb93f5243",
+}
+AFTER.update(OVERLAY)
 UNITS={
     "avc-mcp-adapter-recover.service": "5b31ed3137af9c8ddc82aeacd70ffebbcfeec9cf1819888ad62714125a64a10a",
     "avc-mcp-adapter-recover.timer": "5e7100f9085b2f885334cfdbe1d4042f5dd554e03f9d4f05d9e2355cb2b17a51",
@@ -204,9 +224,28 @@ def ci():
     jobs=json.loads(get(url+"/jobs?per_page=5"))
     check(jobs["total_count"]==1 and len(jobs["jobs"])==1 and jobs["jobs"][0]["name"]=="regression" and
           jobs["jobs"][0]["conclusion"]=="success","CI job mismatch")
+def verify_extra_ci(run_id,revision,workflow,job):
+    url=f"https://api.github.com/repos/{REPO}/actions/runs/{run_id}"
+    data=json.loads(get(url))
+    check(data["id"]==run_id and data["head_sha"]==revision
+          and data["head_repository"]["id"]==REPO_ID and data["event"]=="push"
+          and data["status"]=="completed" and data["conclusion"]=="success"
+          and data["path"]==workflow,"Extra CI mismatch")
+    jobs=json.loads(get(url+"/jobs?per_page=5"))
+    check(jobs["total_count"]==1 and len(jobs["jobs"])==1
+          and jobs["jobs"][0]["name"]==job
+          and jobs["jobs"][0]["conclusion"]=="success","Extra CI job failed")
+
+def verify_composed_ci():
+    verify_extra_ci(PATCH_RUN,PATCH_REV,
+       ".github/workflows/avc-complement-restore.yml","regression")
+    verify_extra_ci(GATEWAY_RUN,GATEWAY_REV,
+       ".github/workflows/foreword-operator-assets.yml","assets")
+
 def stage(d):
     for name,h in AFTER.items():
-        raw=get(f"https://raw.githubusercontent.com/{REPO}/{REV}/deploy/auth0-mcp/{name}")
+        source=GATEWAY_REV if name in OVERLAY else PATCH_REV if name in PATCHED else REV
+        raw=get(f"https://raw.githubusercontent.com/{REPO}/{source}/deploy/auth0-mcp/{name}")
         check(sha(raw)==h,"Candidate mismatch "+name)
         p=d/name
         p.write_bytes(raw)
@@ -214,7 +253,7 @@ def stage(d):
     d.chmod(0o755)
     subprocess.run(["/usr/sbin/runuser","-u","avc-auth0-mcp","--","/usr/bin/env","-i","PATH=/usr/bin:/bin",
         "HOME=/nonexistent",str(DEST/"venv/bin/python"),"-B","-m","unittest","-q","test_adapter_update",
-        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2"],check=True,cwd=d,env=ENV,timeout=100)
+        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2","test_operator_terminal","test_operator_inspection"],check=True,cwd=d,env=ENV,timeout=100)
     verify(d,AFTER)
 def sync(d):
     fd=os.open(d,os.O_DIRECTORY)
@@ -370,7 +409,7 @@ def initialize_data():
 
 def manifest(role):
     payload,unit=role_assets(role)
-    return {"role":role,"revision":REV,"unit_sha256":AFTER[unit],"artifact_sha256":AFTER[payload],"expires":int(time.time())+30*86400}
+    return {"role":role,"revision":REV,"unit_sha256":AFTER[unit],"artifact_sha256":AFTER[payload],"expires":4102444800}
 def write_manifest(d,role):
     p=d/(role+".json")
     p.write_text(json.dumps(manifest(role),sort_keys=True)+"\n");p.chmod(0o600)
@@ -388,6 +427,7 @@ def remove_new(path,expected=None,role=None):
     if check_new(path,expected,role):path.unlink();sync(path.parent)
 def recover(backup):
     safe(backup)
+    check(not os.path.lexists(backup/"COMMITTED"),"Committed install cannot be recovered")
     marker=backup/"PREPARED"
     if not os.path.lexists(marker):
         # No live mutation can precede the durable marker. Verify rather than
@@ -428,15 +468,23 @@ def restore(backup):
     durable_marker(backup,"ROLLED_BACK",REV)
     run("systemctl","start",SOCK,MCP)
     ready();log(backup,"ROLLED_BACK")
-def apply(d,backup):
-    require_complete()
+def prepare_journal(backup):
+    if not os.path.lexists(backup):
+        backup.mkdir(mode=0o700);sync(BACKUPS)
+    else:
+        safe(backup);check(not any(backup.iterdir()),"Existing journal is not empty")
     for n in CHANGES:replace(DEST/n,backup/n)
     verify(backup,{n:BEFORE[n] for n in CHANGES})
-    marker=backup/"PREPARED"
-    with marker.open("xb") as f:
-        f.write((REV+"\n").encode());f.flush();os.fsync(f.fileno())
-    sync(backup)
+    durable_marker(backup,"PREPARED",REV)
     log(backup,"PREPARED")
+
+def apply(d,backup,prepared=False):
+    require_complete()
+    if not prepared:prepare_journal(backup)
+    else:
+        safe(backup)
+        verify(backup,{n:BEFORE[n] for n in CHANGES})
+        check((backup/"PREPARED").read_text()==REV+chr(10),"Prepared marker missing")
     try:
         run("systemctl","stop",MCP,SOCK)
         idle();verify(DEST,BEFORE)
@@ -469,6 +517,26 @@ def apply(d,backup):
         try:restore(backup)
         except BaseException:log(backup,"RECOVERY_REQUIRED");raise
         raise
+def verify_applied():
+    backup=journal();safe(backup)
+    check((backup/"COMMITTED").is_file()
+          and (backup/"COMMITTED").read_text()==REV+chr(10),
+          "Incomplete transaction: explicit recovery required")
+    safe(TRUST)
+    verify(DEST,{**BEFORE,**{n:AFTER[n] for n in CHANGES}})
+    for name,root in EXTRA.items():verify(root,{name:AFTER[name]})
+    for role in ROLES:
+        payload,unit=role_assets(role)
+        verify(TRUST,{payload:AFTER[payload]});verify(SYSTEM,{unit:AFTER[unit]})
+        data=json.loads((TRUST/(role+".json")).read_bytes())
+        check(set(data)=={"role","revision","unit_sha256","artifact_sha256","expires"}
+              and data["role"]==role and data["revision"]==REV
+              and data["unit_sha256"]==AFTER[unit] and data["artifact_sha256"]==AFTER[payload]
+              and type(data["expires"]) is int,"Role manifest inconsistent")
+    check(json.loads((GUARD/"plan.json").read_bytes())==guard_plan(),"Guard plan mismatch")
+    ready()
+    print("PASS: Foreword operator already installed and hash-verified; no mutation.")
+
 def main():
     os.umask(0o077)
     check(os.geteuid()==0 and platform.node()==HOST and platform.machine()=="x86_64" and sys.stdin.isatty() and sys.argv[1:] in ([],["--recover"]),"Invalid host or session")
@@ -477,11 +545,13 @@ def main():
     for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM):safe(d)
     optional_trust()
     require_complete()
+    if sys.argv[1:]==[] and os.path.lexists(journal()):
+        verify_applied();return
     if sys.argv[1:]==["--recover"]:
         check(input("Digite RECUPERAR-AVC-COMPLEMENTO após revisão independente: ")=="RECUPERAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         safe(TRUST);idle();recover(journal());return
-    preflight();ci()
+    preflight();ci();verify_composed_ci()
     with tempfile.TemporaryDirectory(prefix="avc-complement-",dir="/var/tmp") as tmp:
         d=Path(tmp);stage(d)
         print("Complement",REV,"CI",RUN_ID,"Roles:",", ".join(ROLES),"No role executed during installation")
@@ -489,11 +559,17 @@ def main():
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         preflight();verify(d,AFTER)
         ensure_trust()
-        install_guard(d)
-        backup=journal();backup.mkdir(mode=0o700);sync(BACKUPS)
+        backup=journal();prepare_journal(backup)
         def interrupted(*args):raise InterruptedError()
         for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):signal.signal(sig,interrupted)
-        apply(d,backup)
+        try:
+            install_guard(d)
+            apply(d,backup,prepared=True)
+        except BaseException:
+            if not (backup/"ROLLED_BACK").exists() and not (backup/"COMMITTED").exists():
+                try:restore(backup)
+                except BaseException:log(backup,"RECOVERY_REQUIRED")
+            raise
         print("PASS: verify MCP hashes, reviewed inventory and health; rehearsal requires its own confirmation.")
 if __name__=="__main__":main()
 
