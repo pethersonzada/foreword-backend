@@ -4,6 +4,8 @@ on:
     branches: [feat/foreword-operator-gateway-v2]
     paths:
       - 'deploy/auth0-mcp/operator_terminal.py'
+      - 'deploy/auth0-mcp/operator_inspection.py'
+      - 'deploy/auth0-mcp/test_operator_inspection.py'
       - 'deploy/auth0-mcp/test_operator_terminal.py'
       - 'deploy/auth0-mcp/admin_tools.py'
       - 'deploy/auth0-mcp/install-complement.py'
@@ -27,11 +29,11 @@ jobs:
       - name: Python compilation and policy tests
         working-directory: deploy/auth0-mcp
         run: |
-          python3 -B -m py_compile operator_terminal.py broker.py admin_tools.py
-          env -i PATH=/usr/bin:/bin HOME=/nonexistent python3 -B -m unittest -v test_operator_terminal
+          python3 -B -m py_compile operator_terminal.py operator_inspection.py broker.py admin_tools.py
+          env -i PATH=/usr/bin:/bin HOME=/nonexistent python3 -B -m unittest -v test_operator_terminal test_operator_inspection
       - name: Pinned operator asset SHA256 values
         working-directory: deploy/auth0-mcp
-        run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py test_adapter_update.py install-complement.py
+        run: sha256sum admin_tools.py broker.py operator_terminal.py operator_inspection.py complement_recovery.py test_operator_terminal.py test_operator_inspection.py test_adapter_update.py install-complement.py
       - name: Verify complete installer SHA256 seal against repository bytes
         working-directory: deploy/auth0-mcp
         run: |
@@ -68,5 +70,5 @@ jobs:
         run: |
           python3 -m pip install -r deploy/auth0-mcp/requirements.txt
           cd deploy/auth0-mcp
-          python3 -B -m unittest -q test_adapter_update test_release_control test_admin test_policy test_server test_nginx test_bootstrap_v2 test_review_parameters test_complement_roles test_reviewed_payloads test_render_actions test_android_signing test_new_reviewed_assets test_operator_terminal
+          python3 -B -m unittest -q test_adapter_update test_release_control test_admin test_policy test_server test_nginx test_bootstrap_v2 test_review_parameters test_complement_roles test_reviewed_payloads test_render_actions test_android_signing test_new_reviewed_assets test_operator_terminal test_operator_inspection
           systemd-analyze verify avc-reviewed-*.service ai-video-worker.service
