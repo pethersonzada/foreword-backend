@@ -34,8 +34,8 @@ def require_complete():
     for name in EXTRA:check(name in AFTER and len(AFTER[name])==64,"Incomplete auxiliary manifest: "+name)
     for name in GUARD_ASSETS:check(name in AFTER and len(AFTER[name])==64,"Incomplete recovery asset: "+name)
 USER="avc-restore"
-CHANGES=("broker.py","release_control.py","maintenance_v2.py","update_tools.py")
-EXTRA={"worker-launch.py":DEST,"ai-video-worker.service":SYSTEM}
+CHANGES=("broker.py","admin_tools.py","release_control.py","maintenance_v2.py","update_tools.py")
+EXTRA={"worker-launch.py":DEST,"operator_terminal.py":DEST,"ai-video-worker.service":SYSTEM}
 GUARD=TRUST.parent/"complement-recovery"
 GUARD_ASSETS=("complement_recovery.py","avc-complement-recovery.service","complement-recovery.conf")
 BEFORE={
@@ -122,6 +122,24 @@ AFTER={
     "worker_start.payload": "26aea0e36f8c8093db126fd3850e3d1cc5c3c6bb95cfbf5db89b4de99dc60360",
     "worker_stop.payload": "517322b1a187b01a0daa7b67e132c47e9e28b00a7412b303c85981403c3ada40"
 }
+PATCH_REV="d538c88aa2193bbb961fa94a6e6ea4037c0abac6"
+PATCH_RUN=50789560280
+PATCHED=frozenset({
+    "avc-reviewed-publish-android.service","publish_android.payload",
+    "maintenance_v2.py","complement_roles.py","test_android_signing.py",
+    "test_complement_roles.py","test_review_parameters.py"
+})
+GATEWAY_REV="64dbe5141065f6a856a4d726d333d0f62722d655"
+GATEWAY_RUN=50793468259
+OVERLAY={
+    "admin_tools.py":"f9663170e4da1c96a670a322786d09ecc6f69d28bf91e071cd3d5e334701e5be",
+    "broker.py":"285387c621e652e2dd5082242ac5f58e1fa21fe3286c609251aa44ec344a959a",
+    "operator_terminal.py":"da05c9dedef633e64164c4911e2f39942148f0f4fadd522e82b5ae7b81f222f7",
+    "test_operator_terminal.py":"95a5b70c28c5884592ce23a64e3cac1fd7b662aca925df885f2dcdabe65a2fbb",
+    "test_adapter_update.py":"5f23e93b443e29f51f59a1365de7f09bddff5cfa73c6da85f8612a1cf5258b2e",
+    "complement_recovery.py":"2beaafcfe80b22023566d9b36d748d745fcb8b2c4d63da0cbd6a79f29afef461",
+}
+AFTER.update(OVERLAY)
 UNITS={
     "avc-mcp-adapter-recover.service": "5b31ed3137af9c8ddc82aeacd70ffebbcfeec9cf1819888ad62714125a64a10a",
     "avc-mcp-adapter-recover.timer": "5e7100f9085b2f885334cfdbe1d4042f5dd554e03f9d4f05d9e2355cb2b17a51",
@@ -204,9 +222,28 @@ def ci():
     jobs=json.loads(get(url+"/jobs?per_page=5"))
     check(jobs["total_count"]==1 and len(jobs["jobs"])==1 and jobs["jobs"][0]["name"]=="regression" and
           jobs["jobs"][0]["conclusion"]=="success","CI job mismatch")
+def verify_extra_ci(run_id,revision,workflow,job):
+    url=f"https://api.github.com/repos/{REPO}/actions/runs/{run_id}"
+    data=json.loads(get(url))
+    check(data["id"]==run_id and data["head_sha"]==revision
+          and data["head_repository"]["id"]==REPO_ID and data["event"]=="push"
+          and data["status"]=="completed" and data["conclusion"]=="success"
+          and data["path"]==workflow,"Extra CI mismatch")
+    jobs=json.loads(get(url+"/jobs?per_page=5"))
+    check(jobs["total_count"]==1 and len(jobs["jobs"])==1
+          and jobs["jobs"][0]["name"]==job
+          and jobs["jobs"][0]["conclusion"]=="success","Extra CI job failed")
+
+def verify_composed_ci():
+    verify_extra_ci(PATCH_RUN,PATCH_REV,
+       ".github/workflows/avc-complement-restore.yml","regression")
+    verify_extra_ci(GATEWAY_RUN,GATEWAY_REV,
+       ".github/workflows/foreword-operator-gateway.yml","operator")
+
 def stage(d):
     for name,h in AFTER.items():
-        raw=get(f"https://raw.githubusercontent.com/{REPO}/{REV}/deploy/auth0-mcp/{name}")
+        source=GATEWAY_REV if name in OVERLAY else PATCH_REV if name in PATCHED else REV
+        raw=get(f"https://raw.githubusercontent.com/{REPO}/{source}/deploy/auth0-mcp/{name}")
         check(sha(raw)==h,"Candidate mismatch "+name)
         p=d/name
         p.write_bytes(raw)
@@ -214,7 +251,7 @@ def stage(d):
     d.chmod(0o755)
     subprocess.run(["/usr/sbin/runuser","-u","avc-auth0-mcp","--","/usr/bin/env","-i","PATH=/usr/bin:/bin",
         "HOME=/nonexistent",str(DEST/"venv/bin/python"),"-B","-m","unittest","-q","test_adapter_update",
-        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2"],check=True,cwd=d,env=ENV,timeout=100)
+        "test_release_control","test_admin","test_policy","test_server","test_nginx","test_review_parameters","test_complement_roles","test_reviewed_payloads","test_render_actions","test_android_signing","test_new_reviewed_assets","test_bootstrap_v2","test_operator_terminal"],check=True,cwd=d,env=ENV,timeout=100)
     verify(d,AFTER)
 def sync(d):
     fd=os.open(d,os.O_DIRECTORY)
@@ -370,7 +407,7 @@ def initialize_data():
 
 def manifest(role):
     payload,unit=role_assets(role)
-    return {"role":role,"revision":REV,"unit_sha256":AFTER[unit],"artifact_sha256":AFTER[payload],"expires":int(time.time())+30*86400}
+    return {"role":role,"revision":REV,"unit_sha256":AFTER[unit],"artifact_sha256":AFTER[payload],"expires":4102444800}
 def write_manifest(d,role):
     p=d/(role+".json")
     p.write_text(json.dumps(manifest(role),sort_keys=True)+"\n");p.chmod(0o600)
@@ -388,6 +425,7 @@ def remove_new(path,expected=None,role=None):
     if check_new(path,expected,role):path.unlink();sync(path.parent)
 def recover(backup):
     safe(backup)
+    check(not os.path.lexists(backup/"COMMITTED"),"Committed install cannot be recovered")
     marker=backup/"PREPARED"
     if not os.path.lexists(marker):
         # No live mutation can precede the durable marker. Verify rather than
@@ -428,15 +466,23 @@ def restore(backup):
     durable_marker(backup,"ROLLED_BACK",REV)
     run("systemctl","start",SOCK,MCP)
     ready();log(backup,"ROLLED_BACK")
-def apply(d,backup):
-    require_complete()
+def prepare_journal(backup):
+    if not os.path.lexists(backup):
+        backup.mkdir(mode=0o700);sync(BACKUPS)
+    else:
+        safe(backup);check(not any(backup.iterdir()),"Existing journal is not empty")
     for n in CHANGES:replace(DEST/n,backup/n)
     verify(backup,{n:BEFORE[n] for n in CHANGES})
-    marker=backup/"PREPARED"
-    with marker.open("xb") as f:
-        f.write((REV+"\n").encode());f.flush();os.fsync(f.fileno())
-    sync(backup)
+    durable_marker(backup,"PREPARED",REV)
     log(backup,"PREPARED")
+
+def apply(d,backup,prepared=False):
+    require_complete()
+    if not prepared:prepare_journal(backup)
+    else:
+        safe(backup)
+        verify(backup,{n:BEFORE[n] for n in CHANGES})
+        check((backup/"PREPARED").read_text()==REV+chr(10),"Prepared marker missing")
     try:
         run("systemctl","stop",MCP,SOCK)
         idle();verify(DEST,BEFORE)
@@ -469,6 +515,26 @@ def apply(d,backup):
         try:restore(backup)
         except BaseException:log(backup,"RECOVERY_REQUIRED");raise
         raise
+def verify_applied():
+    backup=journal();safe(backup)
+    check((backup/"COMMITTED").is_file()
+          and (backup/"COMMITTED").read_text()==REV+chr(10),
+          "Incomplete transaction: explicit recovery required")
+    safe(TRUST)
+    verify(DEST,{**BEFORE,**{n:AFTER[n] for n in CHANGES}})
+    for name,root in EXTRA.items():verify(root,{name:AFTER[name]})
+    for role in ROLES:
+        payload,unit=role_assets(role)
+        verify(TRUST,{payload:AFTER[payload]});verify(SYSTEM,{unit:AFTER[unit]})
+        data=json.loads((TRUST/(role+".json")).read_bytes())
+        check(set(data)=={"role","revision","unit_sha256","artifact_sha256","expires"}
+              and data["role"]==role and data["revision"]==REV
+              and data["unit_sha256"]==AFTER[unit] and data["artifact_sha256"]==AFTER[payload]
+              and type(data["expires"]) is int,"Role manifest inconsistent")
+    check(json.loads((GUARD/"plan.json").read_bytes())==guard_plan(),"Guard plan mismatch")
+    ready()
+    print("PASS: Foreword operator already installed and hash-verified; no mutation.")
+
 def main():
     os.umask(0o077)
     check(os.geteuid()==0 and platform.node()==HOST and platform.machine()=="x86_64" and sys.stdin.isatty() and sys.argv[1:] in ([],["--recover"]),"Invalid host or session")
@@ -477,11 +543,13 @@ def main():
     for d in (DEST,STATE,STATE/"adapter-update",BACKUPS,SYSTEM):safe(d)
     optional_trust()
     require_complete()
+    if sys.argv[1:]==[] and os.path.lexists(journal()):
+        verify_applied();return
     if sys.argv[1:]==["--recover"]:
         check(input("Digite RECUPERAR-AVC-COMPLEMENTO após revisão independente: ")=="RECUPERAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         safe(TRUST);idle();recover(journal());return
-    preflight();ci()
+    preflight();ci();verify_composed_ci()
     with tempfile.TemporaryDirectory(prefix="avc-complement-",dir="/var/tmp") as tmp:
         d=Path(tmp);stage(d)
         print("Complement",REV,"CI",RUN_ID,"Roles:",", ".join(ROLES),"No role executed during installation")
@@ -489,11 +557,17 @@ def main():
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         preflight();verify(d,AFTER)
         ensure_trust()
-        install_guard(d)
-        backup=journal();backup.mkdir(mode=0o700);sync(BACKUPS)
+        backup=journal();prepare_journal(backup)
         def interrupted(*args):raise InterruptedError()
         for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):signal.signal(sig,interrupted)
-        apply(d,backup)
+        try:
+            install_guard(d)
+            apply(d,backup,prepared=True)
+        except BaseException:
+            if not (backup/"ROLLED_BACK").exists() and not (backup/"COMMITTED").exists():
+                try:restore(backup)
+                except BaseException:log(backup,"RECOVERY_REQUIRED")
+            raise
         print("PASS: verify MCP hashes, reviewed inventory and health; rehearsal requires its own confirmation.")
 if __name__=="__main__":main()
 
