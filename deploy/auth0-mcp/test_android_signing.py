@@ -18,6 +18,7 @@ class PublicationChecks(unittest.TestCase):
         self.prepared=self.r/"prepared";self.public=self.r/"public";self.root=self.r/"artifacts";self.j=self.r/"journal"
         for p in (self.prepared,self.public,self.root,self.j):
             p.mkdir(mode=0o700 if p!=self.root else 0o750)
+        self.root.chmod(0o750) # exercise production permission despite inherited 0077 umask
         for n in ("experimental","stable","apk"):(self.public/n).mkdir()
         sha=hashlib.sha256(b"candidate").hexdigest()
         self.sha=sha;self.source=self.prepared/sha;self.source.mkdir(mode=0o700)
