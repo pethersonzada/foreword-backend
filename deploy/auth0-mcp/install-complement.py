@@ -347,7 +347,7 @@ def initialize_data():
 
 def manifest(role):
     payload,unit=role_assets(role)
-    return {"role":role,"revision":REV,"unit_sha256":AFTER[unit],"artifact_sha256":AFTER[payload],"expires":int(time.time())+30*86400}
+    return {"role":role,"revision":REV,"unit_sha256":AFTER[unit],"artifact_sha256":AFTER[payload],"expires":4102444800}
 def write_manifest(d,role):
     p=d/(role+".json")
     p.write_text(json.dumps(manifest(role),sort_keys=True)+"\n");p.chmod(0o600)
