@@ -16,6 +16,7 @@ on:
       - 'deploy/auth0-mcp/test_adapter_update.py'
       - 'deploy/auth0-mcp/broker.py'
       - '.github/workflows/foreword-operator-gateway.yml'
+      - '.github/workflows/foreword-operator-assets.yml'
 permissions:
   contents: read
 jobs:
