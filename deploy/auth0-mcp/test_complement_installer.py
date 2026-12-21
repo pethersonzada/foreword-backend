@@ -13,7 +13,7 @@ class InstallerTests(unittest.TestCase):
         self.stage=root/"stage";self.stage.mkdir()
         self.backup=root/"backup";self.backup.mkdir(mode=0o700)
         self.dest=root/"dest";self.dest.mkdir()
-        self.trust=root/"trust";self.trust.mkdir()
+        self.trust=root/"etc"/"trust";self.trust.parent.mkdir();self.trust.mkdir()
         self.system=root/"system";self.system.mkdir()
         old={};new={}
         for n in i.CHANGES:
@@ -37,9 +37,18 @@ class InstallerTests(unittest.TestCase):
             if args[:2]==("systemctl","show"):
                 return "FragmentPath="+str(self.system/args[2])+"\nDropInPaths=\nNeedDaemonReload=no\nType=oneshot\nLoadState=loaded"
             return ""
-        for key,val in {"run":fake,"idle":lambda:None,"account":lambda:None,"initialize_data":lambda:None,"ready":lambda:None}.items():
+        for key,val in {"run":fake,"idle":lambda:None,"account":lambda:None,"initialize_data":lambda:None,"ensure_certificate":lambda d:None,"ready":lambda:None}.items():
             p=patch.object(i,key,val);p.start();self.addCleanup(p.stop)
         p=patch.object(i.signal,"signal");p.start();self.addCleanup(p.stop)
+    def test_missing_trust_created_only_when_requested(self):
+        self.trust.rmdir()
+        i.optional_trust()
+        self.assertFalse(self.trust.exists())
+        i.ensure_trust()
+        self.assertEqual(self.trust.stat().st_mode&0o777,0o700)
+        self.trust.chmod(0o777)
+        with self.assertRaisesRegex(RuntimeError,"Unsafe directory"):i.ensure_trust()
+        self.assertEqual(self.trust.stat().st_mode&0o777,0o777)
     def test_apply_and_manual_restore(self):
         i.apply(self.stage,self.backup)
         for role in i.ROLES:
