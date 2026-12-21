@@ -8,3 +8,33 @@ The ledger limits two active jobs per account, eight total, ten submissions per 
 Target architecture: existing web browser selects economic local or cinematic local; optionally a separately authorized worker executes rendering/voice and returns verified media. Capability selection must rely on tested acceleration and resource constraints, require explicit remote opt-in and fail closed when policy or capacity is unknown. Existing 1 GB Oracle VM stays control plane only. A separate Always Free Ampere CPU worker is a candidate subject to eligibility, capacity and terms, not provisioned. Kaggle is restricted to private noncommercial synthetic research; do not use as production or monetization pipeline.
 
 Next: implement trusted headless Three.js adapter with progress and cancel, independently validate outputs and SRT, then PostgreSQL control plane lease and authenticated pull/download. Do not deploy until security and hardware checks pass.
+
+## Foreword Oracle capacity and installation preflight
+
+Observed on 2026-12-21: 956 MiB RAM total, 426 MiB available, 1826 MiB free
+swap; neither FFmpeg nor the worker service is installed. Swap is not resident
+RAM. The complete previous Ateliê engine peaked above 1.8 GiB, and the worker
+unit limits memory to 512 MiB. Keep this worker disabled; require at least
+2304 MiB worker headroom plus 256 MiB host reserve. Do not count synthetic
+encodes as qualification for cinematic rendering.
+
+Run `python3 render_host_preflight.py` only from a reviewed source checkout
+as the normal account. No root needed; it reads /proc/meminfo, disk capacity,
+dependency paths, and local APT metadata. It does not update APT or install any
+package. Proposed FFmpeg versions are exact and simulation rejects any
+upgrade, downgrade, removal, or unknown package operation. Reconcile the plan
+with the complement's package_upgrade allowlist, pin all versions, and obtain
+the operation's own approval before any production installation. Installation
+of FFmpeg alone is not approval to start a worker.
+
+A synthetic 10-second 30fps encode on a disposable Linux host measured
+720p single-thread H.264/AAC child peak RSS 90.4 MiB (0.866 s) and serial
+verification 42.5 MiB (0.769 s); 1080p 152.5 MiB / 1.718 s and verification
+49.8 MiB / 1.479 s. These are per-child RSS, not total cgroup usage or Oracle
+benchmarks. The source uses no downloaded AI checkpoint. A possible next
+step after FFmpeg provisioning is a dedicated locked-down bounded frame
+composition adapter, single-job admission, actual generated content + audio,
+measured cgroup peak, validation, and process-pressure cancellation. The
+full existing Ateliê/Chromium/Kokoro stack must not be started on the 956 MiB
+VM. Qualification must include the intended actual audiovisual pipeline and
+maintain API/database responsiveness; synthetic media does not suffice.
