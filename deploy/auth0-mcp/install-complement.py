@@ -389,15 +389,23 @@ def restore(backup):
     durable_marker(backup,"ROLLED_BACK",REV)
     run("systemctl","start",SOCK,MCP)
     ready();log(backup,"ROLLED_BACK")
-def apply(d,backup):
-    require_complete()
+def prepare_journal(backup):
+    # Make the recovery marker durable BEFORE installing any boot guard file.
+    # Otherwise a crash during guard installation can strand MCP on reboot.
+    backup.mkdir(mode=0o700);sync(BACKUPS)
     for n in CHANGES:replace(DEST/n,backup/n)
     verify(backup,{n:BEFORE[n] for n in CHANGES})
-    marker=backup/"PREPARED"
-    with marker.open("xb") as f:
-        f.write((REV+"\n").encode());f.flush();os.fsync(f.fileno())
-    sync(backup)
+    durable_marker(backup,"PREPARED",REV)
     log(backup,"PREPARED")
+
+def apply(d,backup,prepared=False):
+    require_complete()
+    if not prepared:
+        prepare_journal(backup)
+    else:
+        safe(backup)
+        verify(backup,{n:BEFORE[n] for n in CHANGES})
+        check((backup/"PREPARED").read_text()==REV+"\n","Prepared marker missing")
     try:
         run("systemctl","stop",MCP,SOCK)
         idle();verify(DEST,BEFORE)
@@ -452,11 +460,18 @@ def main():
         check(input("Após revisão independente digite INSTALAR-AVC-COMPLEMENTO: ")=="INSTALAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
         preflight();verify(d,AFTER)
-        install_guard(d)
-        backup=journal();backup.mkdir(mode=0o700);sync(BACKUPS)
+        backup=journal()
+        prepare_journal(backup)
         def interrupted(*args):raise InterruptedError()
         for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):signal.signal(sig,interrupted)
-        apply(d,backup)
+        try:
+            install_guard(d)
+            apply(d,backup,prepared=True)
+        except BaseException:
+            if not (backup/"ROLLED_BACK").exists() and not (backup/"COMMITTED").exists():
+                try:restore(backup)
+                except BaseException:log(backup,"RECOVERY_REQUIRED")
+            raise
         print("PASS: verify MCP hashes, reviewed inventory and health; rehearsal requires its own confirmation.")
 if __name__=="__main__":main()
 
