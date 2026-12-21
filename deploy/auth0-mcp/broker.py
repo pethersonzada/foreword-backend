@@ -8,6 +8,7 @@ import release_control as release
 import adapter_update as updater
 import maintenance_v2
 import operator_terminal
+import operator_inspection
 
 STATE=pathlib.Path("/var/lib/avc-admin-control")
 BACKUPS=pathlib.Path("/var/backups/ai-video-creator")
@@ -217,9 +218,15 @@ def ticket(kind,op,confirmation=None):
         return {"operation":op,"accepted":True,"completed":False,"unit":UNITS[op],"check":"operation_status"}
 
 def handle(req):
-    if not isinstance(req,dict) or set(req)-{"token","kind","operation","confirmation","manifest","parameters","argv"}:raise ValueError("invalid request")
+    if not isinstance(req,dict) or set(req)-{"token","kind","operation","confirmation","manifest","parameters","argv","path","list_entries"}:raise ValueError("invalid request")
     scopes=authenticate(req["token"])
     op=req["operation"];kind=req["kind"]
+    if kind=="inspect":
+        if set(req)!={"token","kind","operation","path","list_entries"} or op!="inspect_path":
+            raise ValueError("metadata request")
+        if not {READ,"infra:files"}<=scopes:
+            raise ValueError("scope")
+        return operator_inspection.inspect(req["path"],req["list_entries"])
     if kind=="terminal":
         if set(req)!={"token","kind","operation","argv"} or op!="terminal_run":
             raise ValueError("terminal request")
@@ -261,7 +268,7 @@ def main():
         if len(raw)>24576 or not raw.endswith(b"\n"):raise ValueError("request size")
         req=json.loads(raw)
         candidate=req.get("operation") if isinstance(req,dict) else None
-        if isinstance(candidate,str) and candidate in set(maintenance_v2.ROLES)|set(READ_OPS)|set(MUTATIONS)|{"select_release","update_adapter","rollback_adapter","terminal_run"}:op=candidate
+        if isinstance(candidate,str) and candidate in set(maintenance_v2.ROLES)|set(READ_OPS)|set(MUTATIONS)|{"select_release","update_adapter","rollback_adapter","terminal_run","inspect_path"}:op=candidate
         data=handle(req)
         result={"ok":True,"result":data}
         outcome="ok"
