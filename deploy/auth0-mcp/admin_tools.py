@@ -5,7 +5,7 @@ from typing import Literal
 from mcp.types import ToolAnnotations
 from operations import READ_OPS,MUTATIONS
 LOG=logging.getLogger("avc-mcp")
-TOOL_NAMES=tuple(READ_OPS)+("auth_scopes","workspace_list","file_read","file_write","prepare_operation","execute_operation","prepare_release","confirm_release")
+TOOL_NAMES=tuple(READ_OPS)+("terminal_run","auth_scopes","workspace_list","file_read","file_write","prepare_operation","execute_operation","prepare_release","confirm_release")
 Action=Literal["restart_service","create_backup","deploy_backend","rollback_backend"]
 NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\.(txt|md|json|py|sh|sql)")
 LIMIT=16000
@@ -80,6 +80,13 @@ def register(mcp,SCOPE,TOKEN,STATE,slots):
         async def tool()->dict:return await remote({"kind":"read","operation":name},scope)
         add(name,tool,"Read fixed AVC diagnostic: "+name+". No arbitrary commands or confidential data.",["infra:read",scope])
     for name,scope in READ_OPS.items():register_read(name,scope)
+    async def terminal_run(argv:list[str])->dict:
+        """Run a bounded command inside a non-root, network-isolated transient unit."""
+        return await remote({"kind":"terminal","operation":"terminal_run","argv":argv},"infra:system")
+    add("terminal_run",terminal_run,
+        "Diagnostic argv in isolated non-root systemd sandbox; no shell privileges, network or production writes.",
+        ["infra:read","infra:system"],write=False)
+
     async def auth_scopes()->dict:return {"scopes":sorted(SCOPE.get())}
     add("auth_scopes",auth_scopes,"Read validated OAuth scopes only; no token disclosure.",["infra:read"])
     async def workspace_list()->dict:
