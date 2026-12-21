@@ -41,6 +41,14 @@ class OperatorTerminalTests(unittest.TestCase):
         self.assertEqual(res["exit_code"],7)
         self.assertNotIn("abc-secret",res["output"])
         self.assertNotIn("AAAAAAAA",res["output"])
+    def test_bounded_capture_short_process(self):
+        p=g.bounded_capture(["/usr/bin/python3","-c","print('ok')"])
+        self.assertEqual(p.returncode,0)
+        self.assertEqual(p.stdout,b"ok\\n")
+    def test_bounded_capture_output_flood(self):
+        with self.assertRaisesRegex(RuntimeError,"output exceeded"):
+            g.bounded_capture(["/usr/bin/python3","-c","import sys;sys.stdout.write('a'*200000)"])
+
     def test_size_guard(self):
         def fake(cmd,**kwargs):
             return subprocess.CompletedProcess(cmd,0,b"a"*1048577)
