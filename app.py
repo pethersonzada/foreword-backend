@@ -2,6 +2,7 @@ from typing import Literal
 """Private project storage. Browser rendering remains in the Vite studio."""
 import json
 import os
+from app_origins import app_origins
 import secrets
 import base64
 import uuid
@@ -103,7 +104,7 @@ async def no_cache(request,call_next):
         local_redemption = (request.url.path == '/api/device-render/redeem' and
                             origin == 'https://137-131-243-114.sslip.io' and
                             os.environ.get('AVC_DEVICE_RENDER') == '1')
-        if origin is not None and ((origin not in os.getenv('APP_ORIGINS','').split() and not local_redemption) or request.headers.get('content-type','').split(';')[0].strip().lower()!='application/json'):
+        if origin is not None and ((origin not in app_origins(os.getenv('APP_ORIGINS','')) and not local_redemption) or request.headers.get('content-type','').split(';')[0].strip().lower()!='application/json'):
             return JSONResponse({'detail':'Origem ou formato não autorizado.'},status_code=403,headers={'Cache-Control':'no-store'})
     response=await call_next(request)
     if request.url.path.startswith('/api/'):
@@ -114,7 +115,7 @@ async def no_cache(request,call_next):
 app.add_middleware(LimitBody)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("APP_ORIGINS", "").split(),
+    allow_origins=app_origins(os.getenv("APP_ORIGINS", "")),
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
