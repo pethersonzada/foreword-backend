@@ -7,6 +7,7 @@ import release_selection as selection
 import release_control as release
 import adapter_update as updater
 import maintenance_v2
+import operator_terminal
 
 STATE=pathlib.Path("/var/lib/avc-admin-control")
 BACKUPS=pathlib.Path("/var/backups/ai-video-creator")
@@ -216,9 +217,15 @@ def ticket(kind,op,confirmation=None):
         return {"operation":op,"accepted":True,"completed":False,"unit":UNITS[op],"check":"operation_status"}
 
 def handle(req):
-    if not isinstance(req,dict) or set(req)-{"token","kind","operation","confirmation","manifest","parameters"}:raise ValueError("invalid request")
+    if not isinstance(req,dict) or set(req)-{"token","kind","operation","confirmation","manifest","parameters","argv"}:raise ValueError("invalid request")
     scopes=authenticate(req["token"])
     op=req["operation"];kind=req["kind"]
+    if kind=="terminal":
+        if set(req)!={"token","kind","operation","argv"} or op!="terminal_run":
+            raise ValueError("terminal request")
+        if not {READ,"infra:system"}<=scopes:
+            raise ValueError("scope")
+        return operator_terminal.execute(req["argv"])
     if kind in ("review_prepare","review_execute"):
         import maintenance_v2
         return maintenance_v2.reviewed(req,scopes,run)
@@ -254,7 +261,7 @@ def main():
         if len(raw)>24576 or not raw.endswith(b"\n"):raise ValueError("request size")
         req=json.loads(raw)
         candidate=req.get("operation") if isinstance(req,dict) else None
-        if isinstance(candidate,str) and candidate in set(maintenance_v2.ROLES)|set(READ_OPS)|set(MUTATIONS)|{"select_release","update_adapter","rollback_adapter"}:op=candidate
+        if isinstance(candidate,str) and candidate in set(maintenance_v2.ROLES)|set(READ_OPS)|set(MUTATIONS)|{"select_release","update_adapter","rollback_adapter","terminal_run"}:op=candidate
         data=handle(req)
         result={"ok":True,"result":data}
         outcome="ok"
