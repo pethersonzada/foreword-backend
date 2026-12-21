@@ -116,9 +116,9 @@ AFTER={
     "worker_start.payload": "26aea0e36f8c8093db126fd3850e3d1cc5c3c6bb95cfbf5db89b4de99dc60360",
     "worker_stop.payload": "517322b1a187b01a0daa7b67e132c47e9e28b00a7412b303c85981403c3ada40"
 }
-GATEWAY_REV="bfc45e4a0dd4dbd547696e0e46a59dfcd07c2a7e"
+GATEWAY_REV="aaddf75a3cb1b85ea1d04c13865ea7064885470c"
 OVERLAY={
-    "admin_tools.py":"13db72826a643633194e6ec785e1a2399483d6f33af0bf78d06c8848fca897c1",
+    "admin_tools.py":"f9663170e4da1c96a670a322786d09ecc6f69d28bf91e071cd3d5e334701e5be",
     "broker.py":"285387c621e652e2dd5082242ac5f58e1fa21fe3286c609251aa44ec344a959a",
     "operator_terminal.py":"d06c56f236f059fc87520a0f0054ab7b6b4a76f234cc1dbab475b1ac966bbc0d",
     "test_operator_terminal.py":"1729d9e37700428a1f92aff22ac131b74b2297ab47e740d5a04045dd4510ff4d",
