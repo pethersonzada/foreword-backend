@@ -44,7 +44,7 @@ class OperatorTerminalTests(unittest.TestCase):
     def test_bounded_capture_short_process(self):
         p=g.bounded_capture(["/usr/bin/python3","-c","print('ok')"])
         self.assertEqual(p.returncode,0)
-        self.assertEqual(p.stdout,b"ok\\n")
+        self.assertEqual(p.stdout,b"ok"+bytes([10]))
     def test_bounded_capture_output_flood(self):
         with self.assertRaisesRegex(RuntimeError,"output exceeded"):
             g.bounded_capture(["/usr/bin/python3","-c","import sys;sys.stdout.write('a'*200000)"])
