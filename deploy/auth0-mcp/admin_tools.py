@@ -5,7 +5,7 @@ from typing import Literal
 from mcp.types import ToolAnnotations
 from operations import READ_OPS,MUTATIONS
 LOG=logging.getLogger("avc-mcp")
-TOOL_NAMES=tuple(READ_OPS)+("auth_scopes","workspace_list","file_read","file_write","prepare_operation","execute_operation","prepare_release","confirm_release")
+TOOL_NAMES=tuple(READ_OPS)+("terminal_run","auth_scopes","workspace_list","file_read","file_write","prepare_operation","execute_operation","prepare_release","confirm_release")
 Action=Literal["restart_service","create_backup","deploy_backend","rollback_backend"]
 NAME=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\.(txt|md|json|py|sh|sql)")
 LIMIT=16000
