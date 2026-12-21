@@ -1,38 +1,44 @@
-"""Sign an exact locally staged APK, verify original public fingerprint and
-publish atomically to the fixed artifact inventory. No key export or arbitrary URL.
-Requires independently provisioned root-only staging and key passphrase file.
+"""Promote an already signed, hash-bound Android candidate. Never signs.
+
+The signature, package identity, previous experimental and stable manifests,
+and public download bytes are checked independently of the approval ticket.
+Only experimental is writable. The authenticated artifact is a separate copy
+of the exact same bytes; the previous APKs remain immutable.
 """
-import hashlib
+import base64
 import fcntl
+import grp
+import hashlib
+import json
 import os
 import pwd
-import grp
-import shutil
-from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import urllib.request
+from pathlib import Path
 
 HOST="instance-hunter-amd-84a37a26"
 BASE=Path("/opt/avc-auth0-mcp")
+PREPARED=Path("/var/lib/foreword-prepared")
 ROOT=Path("/var/lib/ai-video-creator/artifacts")
-INGRESS=ROOT/"incoming"
-KEY=Path("/var/lib/avc-android-release/avc-owner.p12")
-PASS=Path("/etc/avc-auth0-mcp/reviewed/android-signing-passphrase")
+PUBLIC=Path("/srv/avc-android-updates")
+PUBLIC_LOCK=Path("/srv/.avc-android-publish.lock")
+JOURNAL=Path("/var/lib/avc-admin-control/android-publication")
+PUBLIC_CERT=Path("/etc/avc-auth0-mcp/reviewed/android-owner-cert.der")
+ORIGIN="https://137-131-243-114.sslip.io"
 PACKAGE="com.petherson.avc"
 CERT="4d19237bb263147a7d252cb0d8e64e0c28dd621d1f899e29b2315726901016a2"
 LIMIT=64*1024*1024
 ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C","HOME":"/nonexistent"}
-def require(ok):
-    if not ok:raise RuntimeError("signing precondition")
+HEX=re.compile("[a-f0-9]{64}")
+PARAMS={"artifact_sha256","manifest_sha256","before_sha256","stable_sha256","version_code"}
 
-def run(*args,timeout=60):
-    p=subprocess.run(args,cwd="/",env=ENV,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
-                     stderr=subprocess.DEVNULL,check=True,timeout=timeout)
-    require(len(p.stdout)<=262144)
-    return p.stdout.decode("utf-8","replace")
+def require(ok):
+    if not ok:raise RuntimeError("Android publication precondition")
 
 def directory(path):
     require(path.resolve()==path)
@@ -40,22 +46,46 @@ def directory(path):
         st=p.lstat()
         require(stat.S_ISDIR(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022)
 
+def sync(path):
+    fd=os.open(path,os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
 def trusted(path,limit,private=False):
     directory(path.parent)
-    require(path.resolve()==path)
     st=path.lstat()
     require(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_nlink==1 and not st.st_mode&0o022
             and 0<st.st_size<=limit and (not private or not st.st_mode&0o077))
     return st
 
-def hashfile(path):
-    with path.open("rb") as f:
-        h=hashlib.sha256()
-        for chunk in iter(lambda:f.read(262144),b""):h.update(chunk)
-        return h.hexdigest()
+def digest(raw):return hashlib.sha256(raw).hexdigest()
+
+def hashfile(path,limit=LIMIT):
+    trusted(path,limit)
+    h=hashlib.sha256();total=0
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        while True:
+            chunk=f.read(262144)
+            if not chunk:break
+            total+=len(chunk);require(total<=limit);h.update(chunk)
+    require(total>0)
+    return h.hexdigest()
+
+def read(path,limit,private=False):
+    trusted(path,limit,private)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:raw=f.read(limit+1)
+    require(0<len(raw)<=limit)
+    return raw
+
+def run(*args,timeout=60):
+    p=subprocess.run(args,cwd="/",env=ENV,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                     stderr=subprocess.DEVNULL,check=True,timeout=timeout)
+    require(len(p.stdout)<=262144)
+    return p.stdout.decode("utf-8","replace")
 
 def identity(raw,version):
-    # aapt dump badging returns a single package header. Never echo app metadata.
     lines=[line for line in raw.splitlines() if line.startswith("package: ")]
     require(len(lines)==1)
     match=re.fullmatch(r"package: name='([^']+)' versionCode='([0-9]+)'(?: .*)?",lines[0])
@@ -65,105 +95,214 @@ def certificate(raw):
     found=re.findall(r"(?m)^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$",raw)
     require(len(found)==1 and found[0].lower()==CERT)
 
-def account(name):
-    u=pwd.getpwnam(name)
+def account():
+    u=pwd.getpwnam("avc-verify")
     require(0<u.pw_uid<1000 and u.pw_shell=="/usr/sbin/nologin" and u.pw_dir=="/nonexistent"
-            and set(os.getgrouplist(name,u.pw_gid))=={u.pw_gid})
+            and set(os.getgrouplist(u.pw_name,u.pw_gid))=={u.pw_gid})
     return u
-
-def copy_for(path,dest,user):
-    with path.open("rb") as src,dest.open("xb") as out:
-        shutil.copyfileobj(src,out,262144)
-        out.flush();os.fchown(out.fileno(),user.pw_uid,user.pw_gid);os.fchmod(out.fileno(),0o600);os.fsync(out.fileno())
 
 def as_user(user,*args):
     return run("/usr/sbin/runuser","-u",user.pw_name,"--",*args)
 
-def import_signed(path,dest,user):
-    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-    with os.fdopen(fd,"rb") as src,dest.open("xb") as out:
-        st=os.fstat(src.fileno())
-        require(stat.S_ISREG(st.st_mode) and st.st_uid==user.pw_uid and st.st_nlink==1 and 0<st.st_size<=LIMIT)
-        remaining=LIMIT+1
-        while remaining:
-            chunk=src.read(min(262144,remaining))
-            if not chunk:break
-            out.write(chunk);remaining-=len(chunk)
-        require(remaining>0)
-        out.flush();os.fsync(out.fileno())
+def put_readonly(path,raw):
+    with path.open("xb") as f:
+        f.write(raw);f.flush();os.fchmod(f.fileno(),0o444)
 
-def key_certificate(raw):
-    found=re.findall(r"(?m)^\s*SHA256: ([0-9A-Fa-f:]{95})\s*$",raw)
-    require(len(found)==1 and found[0].replace(":","").lower()==CERT)
+def copy_readonly(src,dest):
+    with src.open("rb") as f,dest.open("xb") as out:
+        shutil.copyfileobj(f,out,262144)
+        out.flush();os.fchmod(out.fileno(),0o444)
 
-def sign(params):
-    sha=params["artifact_sha256"];version=params["version_code"]
-    require(type(version) is int and 1<=version<=2100000000 and isinstance(sha,str) and re.fullmatch("[a-f0-9]{64}",sha))
-    directory(ROOT);directory(INGRESS);trusted(KEY,4*1024*1024,True);trusted(PASS,4096,True)
-    require(stat.S_IMODE(INGRESS.stat().st_mode)==0o700)
-    api=grp.getgrnam("ai-video")
-    require(ROOT.stat().st_gid==api.gr_gid and stat.S_IMODE(ROOT.stat().st_mode)==0o750)
-    signer=account("avc-sign");verifier=account("avc-verify")
-    require(signer.pw_uid!=verifier.pw_uid and signer.pw_gid!=api.gr_gid and verifier.pw_gid!=api.gr_gid)
-    source=INGRESS/(sha+".apk");trusted(source,LIMIT)
-    dest=ROOT/("avc-"+str(version)+".apk")
-    require(not os.path.lexists(dest))
-    for p in ROOT.iterdir():
-        m=re.fullmatch(r"avc-([0-9]+)\.apk",p.name)
-        if m:require(version>int(m[1]))
-    require(hashfile(source)==sha)
-    # /tmp is private to the systemd service. Only the dedicated signer sees
-    # ephemeral copies of the key and password. A separate UID verifies output.
-    with tempfile.TemporaryDirectory(prefix="avc-sign-",dir="/tmp") as td:
+def decode_manifest(raw):
+    envelope=json.loads(raw)
+    require(type(envelope) is dict and set(envelope)=={"payload","signature"})
+    payload=base64.b64decode(envelope["payload"],validate=True)
+    signature=base64.b64decode(envelope["signature"],validate=True)
+    require(0<len(payload)<=24000 and 0<len(signature)<=1024)
+    meta=json.loads(payload)
+    require(meta["packageName"]==PACKAGE and meta["certificateSha256"]==CERT and
+            meta["channel"] in ("stable","experimental") and
+            type(meta["versionCode"]) is int and 1<=meta["versionCode"]<=2100000000 and
+            type(meta["size"]) is int and 0<meta["size"]<=128*1024*1024 and
+            isinstance(meta["sha256"],str) and HEX.fullmatch(meta["sha256"]) and
+            meta["url"]==ORIGIN+"/android-updates/apk/"+meta["sha256"]+".apk" and
+            meta["minBackend"]=="cinema-production-v1" and
+            type(meta["minAndroid"]) is int and meta["minAndroid"]>=23)
+    return meta,payload,signature
+
+def verified_manifest(raw,user,work,cert):
+    meta,payload,signature=decode_manifest(raw)
+    with tempfile.TemporaryDirectory(dir=work,prefix="manifest-") as td:
+        q=Path(td);q.chmod(0o755)
+        for name,data in (("certificate.der",cert),("payload",payload),("signature",signature)):
+            put_readonly(q/name,data)
+        pem=as_user(user,"/usr/bin/openssl","x509","-inform","DER","-in",str(q/"certificate.der"),"-pubkey","-noout")
+        put_readonly(q/"public.pem",pem.encode())
+        as_user(user,"/usr/bin/openssl","dgst","-sha256","-verify",str(q/"public.pem"),"-signature",str(q/"signature"),str(q/"payload"))
+        require((q/"payload").read_bytes()==payload and (q/"signature").read_bytes()==signature and (q/"certificate.der").read_bytes()==cert)
+    return meta
+
+def validate_candidate(params):
+    require(type(params) is dict and set(params)==PARAMS and
+            all(type(params[k]) is str and HEX.fullmatch(params[k]) for k in PARAMS-{"version_code"}) and
+            type(params["version_code"]) is int and 1<=params["version_code"]<=2100000000)
+    sha=params["artifact_sha256"]
+    path=PREPARED/sha;directory(path)
+    require(stat.S_IMODE(PREPARED.stat().st_mode)==0o700 and stat.S_IMODE(path.stat().st_mode)==0o700)
+    record=json.loads(read(path/"prepared.json",4096,True))
+    require(set(record)=={"apk_sha","manifest_sha","old_sha","stable_sha","run","artifact","commit"} and
+            all(record[k]==params[n] for k,n in (("apk_sha","artifact_sha256"),("manifest_sha","manifest_sha256"),("old_sha","before_sha256"),("stable_sha","stable_sha256"))) and
+            type(record["run"]) is int and record["run"]>0 and type(record["artifact"]) is int and record["artifact"]>0 and
+            type(record["commit"]) is str and re.fullmatch("[a-f0-9]{40}",record["commit"]))
+    apk=path/"ai-video-creator.apk";manifest=read(path/"manifest.json",50000,True)
+    require(hashfile(apk)==sha and digest(manifest)==params["manifest_sha256"])
+    trusted(apk,LIMIT,True)
+    return apk,manifest
+
+def atomic_bytes(path,data,mode):
+    directory(path.parent)
+    fd,tmp=tempfile.mkstemp(prefix=".foreword-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as f:
+            f.write(data);f.flush();os.fchmod(f.fileno(),mode);os.fsync(f.fileno())
+        os.replace(tmp,path);sync(path.parent)
+    finally:Path(tmp).unlink(missing_ok=True)
+
+def immutable_copy(source,dest,sha,gid,mode):
+    directory(dest.parent)
+    if os.path.lexists(dest):
+        st=trusted(dest,LIMIT)
+        require(st.st_gid==gid and stat.S_IMODE(st.st_mode)==mode and hashfile(dest)==sha)
+        return
+    require(shutil.disk_usage(dest.parent).free>source.stat().st_size+128*1024*1024)
+    fd,tmp=tempfile.mkstemp(prefix=".foreword-apk-",dir=dest.parent)
+    try:
+        h=hashlib.sha256();total=0
+        with os.fdopen(fd,"wb") as out,source.open("rb") as f:
+            for data in iter(lambda:f.read(262144),b""):
+                total+=len(data);require(total<=LIMIT)
+                h.update(data);out.write(data)
+            require(h.hexdigest()==sha and total>0)
+            out.flush();os.fchown(out.fileno(),0,gid);os.fchmod(out.fileno(),mode);os.fsync(out.fileno())
+        require(not os.path.lexists(dest))
+        os.replace(tmp,dest);sync(dest.parent)
+    finally:Path(tmp).unlink(missing_ok=True)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*_args,**_kw):return None
+
+def remote(path,expected,size=None):
+    # TLS and exact origin, no redirects or proxy-configured URL.
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    with opener.open(urllib.request.Request(ORIGIN+path,headers={"Cache-Control":"no-cache"}),timeout=30) as response:
+        h=hashlib.sha256();total=0;maximum=size if size is not None else 50000
+        for data in iter(lambda:response.read(65536),b""):
+            total+=len(data);require(total<=maximum);h.update(data)
+    require(h.hexdigest()==expected and (size is None or total==size))
+
+def publish(params):
+    apk,new=validate_candidate(params)
+    version=params["version_code"];sha=params["artifact_sha256"]
+    target=PUBLIC/"experimental/manifest.json";stable=PUBLIC/"stable/manifest.json"
+    directory(PUBLIC);directory(ROOT);directory(JOURNAL)
+    require(stat.S_IMODE(JOURNAL.stat().st_mode)==0o700)
+    require(digest(read(stable,50000))==params["stable_sha256"])
+    cert=read(PUBLIC_CERT,65536);require(digest(cert)==CERT)
+    user=account();api=grp.getgrnam("ai-video")
+    require(user.pw_gid!=api.gr_gid and ROOT.stat().st_gid==api.gr_gid and stat.S_IMODE(ROOT.stat().st_mode)==0o750)
+    with tempfile.TemporaryDirectory(prefix="foreword-verify-") as td:
         work=Path(td);work.chmod(0o711)
-        def sub(name,user):
-            p=work/name;p.mkdir(mode=0o700);os.chown(p,user.pw_uid,user.pw_gid);return p
-        s=sub("sign",signer);v=sub("verify",verifier)
-        copy_for(source,v/"input.apk",verifier)
-        identity(as_user(verifier,"/usr/bin/aapt","dump","badging",str(v/"input.apk")),version)
-        as_user(verifier,"/usr/bin/zipalign","-p","-f","4",str(v/"input.apk"),str(v/"aligned.apk"))
-        aligned=work/"aligned.apk"
-        import_signed(v/"aligned.apk",aligned,verifier)
-        copy_for(aligned,s/"aligned.apk",signer)
-        for original,name in ((KEY,"owner.p12"),(PASS,"password")):
-            copy_for(original,s/name,signer)
-        key_certificate(as_user(signer,"/usr/bin/keytool","-list","-v","-storetype","PKCS12",
-            "-keystore",str(s/"owner.p12"),"-storepass:file",str(s/"password")))
-        as_user(signer,"/usr/bin/apksigner","sign","--ks",str(s/"owner.p12"),"--ks-pass","file:"+str(s/"password"),
-            "--key-pass","file:"+str(s/"password"),"--out",str(s/"signed.apk"),str(s/"aligned.apk"))
-        # Copy bytes, never follow a signer-supplied link or execute its output.
-        candidate=work/"candidate.apk"
-        import_signed(s/"signed.apk",candidate,signer)
-        copy_for(candidate,v/"check.apk",verifier)
-        verified=v/"check.apk";expected=hashfile(candidate)
-        as_user(verifier,"/usr/bin/zipalign","-c","4",str(verified))
-        identity(as_user(verifier,"/usr/bin/aapt","dump","badging",str(verified)),version)
-        certificate(as_user(verifier,"/usr/bin/apksigner","verify","--verbose","--print-certs",str(verified)))
-        # Publish the root-owned snapshot, not the verifier-writable copy.
-        require(hashfile(candidate)==expected and hashfile(verified)==expected)
-        fd,tmp=tempfile.mkstemp(dir=ROOT,prefix=".apk-")
+        new_meta=verified_manifest(new,user,work,cert)
+        require(new_meta["channel"]=="experimental" and new_meta["versionCode"]==version and
+                new_meta["sha256"]==sha and new_meta["size"]==apk.stat().st_size)
+        verify=work/"apk";verify.mkdir(mode=0o755)
+        check=verify/"candidate.apk";copy_readonly(apk,check)
+        as_user(user,"/usr/bin/zipalign","-c","4",str(check))
+        certificate(as_user(user,"/usr/bin/apksigner","verify","--verbose","--print-certs",str(check)))
+        identity(as_user(user,"/usr/bin/aapt","dump","badging",str(check)),version)
+        require(hashfile(apk)==sha)
+        # Root-owned staged APK is used below; verifier copies are read-only.
+        journal=JOURNAL/sha
+        current=read(target,50000)
+        if not os.path.lexists(journal):
+            require(digest(current)==params["before_sha256"])
+            old_meta=verified_manifest(current,user,work,cert)
+            require(old_meta["channel"]=="experimental" and old_meta["versionCode"]<version)
+            # A partially written journal must never be mistaken for a valid one.
+            with tempfile.TemporaryDirectory(prefix=".prepare-",dir=JOURNAL) as td:
+                staged=Path(td)/"journal";staged.mkdir(mode=0o700)
+                atomic_bytes(staged/"old.json",current,0o600)
+                atomic_bytes(staged/"new.json",new,0o600)
+                atomic_bytes(staged/"approved.json",json.dumps(params,sort_keys=True).encode(),0o600)
+                sync(staged);require(not os.path.lexists(journal))
+                os.rename(staged,journal);sync(JOURNAL)
+        directory(journal);require(stat.S_IMODE(journal.stat().st_mode)==0o700)
+        old=read(journal/"old.json",50000,True)
+        require(digest(old)==params["before_sha256"] and
+                read(journal/"new.json",50000,True)==new and
+                json.loads(read(journal/"approved.json",4096,True))==params and
+                current in (old,new))
+        old_meta=verified_manifest(old,user,work,cert)
+        require(old_meta["channel"]=="experimental" and old_meta["versionCode"]<version)
+        previous=PUBLIC/"apk"/(old_meta["sha256"]+".apk")
+        require(hashfile(previous,128*1024*1024)==old_meta["sha256"])
+        dest=PUBLIC/"apk"/(sha+".apk")
+        require(sum(p.stat().st_size for p in (PUBLIC/"apk").glob("*.apk"))+(0 if dest.exists() else apk.stat().st_size)<=512*1024*1024)
+        artifact=ROOT/("avc-"+str(version)+".apk")
+        # A completed journal makes retry read-only. Never roll back a release
+        # which was previously confirmed solely because a later probe failed.
+        if os.path.lexists(journal/"COMPLETE"):
+            require(read(journal/"COMPLETE",32,True)==b"OK\n" and current==new and
+                    hashfile(dest)==sha and hashfile(artifact)==sha)
+            remote("/android-updates/apk/"+sha+".apk",sha,new_meta["size"])
+            remote("/android-updates/experimental/manifest.json",params["manifest_sha256"])
+            return dest
         try:
-            with os.fdopen(fd,"wb") as out,candidate.open("rb") as src:
-                shutil.copyfileobj(src,out,262144);out.flush()
-                os.fchown(out.fileno(),0,api.gr_gid);os.fchmod(out.fileno(),0o640);os.fsync(out.fileno())
-            require(not os.path.lexists(dest))
-            os.replace(tmp,dest)
-            fd=os.open(ROOT,os.O_DIRECTORY)
-            try:os.fsync(fd)
-            finally:os.close(fd)
-        finally:Path(tmp).unlink(missing_ok=True)
+            # APKs first (fsync then rename and directory fsync); manifest last.
+            immutable_copy(apk,dest,sha,0,0o644)
+            immutable_copy(apk,artifact,sha,api.gr_gid,0o640)
+            remote("/android-updates/apk/"+sha+".apk",sha,new_meta["size"])
+            require(read(target,50000)==current and digest(read(stable,50000))==params["stable_sha256"])
+            if current!=new:atomic_bytes(target,new,0o644)
+            remote("/android-updates/experimental/manifest.json",params["manifest_sha256"])
+            require(read(target,50000)==new and digest(read(stable,50000))==params["stable_sha256"])
+            atomic_bytes(journal/"COMPLETE",b"OK\n",0o600)
+        except BaseException:
+            # If another trusted operator changed either channel, don't overwrite.
+            # Staged APKs are content addressed or immutable by version and retained.
+            if read(target,50000)==new and digest(read(stable,50000))==params["stable_sha256"]:
+                atomic_bytes(target,old,0o644)
+            raise
     return dest
+
+def lock_file(path):
+    directory(path.parent)
+    fd=os.open(path,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+    try:
+        st=os.fstat(fd)
+        require(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_nlink==1 and not st.st_mode&0o022)
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return os.fdopen(fd,"a")
+    except BaseException:os.close(fd);raise
 
 def main():
     require(os.geteuid()==0 and os.uname().nodename==HOST and len(sys.argv)==1)
-    os.umask(0o077)
-    sys.path.insert(0,str(BASE))
+    os.umask(0o077);sys.path.insert(0,str(BASE))
     import maintenance_v2 as v
-    with open("/run/lock/ai-video-ops.lock","a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        sign(v.consume_parameters("publish_android",run))
+    # Shared ops lock is acquired first, then the same publication lock as the owner path.
+    with lock_file(Path("/run/lock/ai-video-ops.lock")),lock_file(PUBLIC_LOCK):
+        params=v.consume_parameters("publish_android",run)
+        result={"invocation_id":os.environ.get("INVOCATION_ID",""),"artifact_sha256":params["artifact_sha256"],
+                "manifest_sha256":params["manifest_sha256"],"version_code":params["version_code"]}
+        require(re.fullmatch("[a-f0-9]{32}",result["invocation_id"]))
+        try:publish(params)
+        except BaseException:
+            atomic_bytes(JOURNAL.parent/"android-publication-result.json",json.dumps({**result,"status":"failed"},sort_keys=True).encode(),0o600)
+            raise
+        atomic_bytes(JOURNAL.parent/"android-publication-result.json",json.dumps({**result,"status":"published"},sort_keys=True).encode(),0o600)
+
 if __name__=="__main__":
     try:main()
     except Exception:
-        print("Reviewed Android signing failed",flush=True)
+        print("Reviewed Android publication refused",flush=True)
         raise SystemExit(1)
