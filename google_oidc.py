@@ -7,8 +7,9 @@ from fastapi import HTTPException
 from pydantic import BaseModel,ConfigDict,Field,SecretStr
 from argon2.exceptions import VerificationError
 from accounts import Accounts,HASH,LOCK,DUMMY,digest,username_of,registration_identity
+from app_origins import LEGACY_REDIRECT,google_redirect,oauth_state_digest
 
-REDIRECT="https://ai-video-creator-pearl.vercel.app/oauth-google.html"
+REDIRECT=LEGACY_REDIRECT
 AUTH="https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN="https://oauth2.googleapis.com/token"
 JWKS="https://www.googleapis.com/oauth2/v3/certs"
@@ -29,13 +30,17 @@ class Enrollment(Start):
     invite:SecretStr=Field(min_length=1,max_length=512)
 class Password(Strict):
     password:SecretStr=Field(min_length=12,max_length=128)
-def config():
-    cid=os.getenv("GOOGLE_CLIENT_ID",""); secret=os.getenv("GOOGLE_CLIENT_SECRET",""); redirect=os.getenv("GOOGLE_REDIRECT_URI","")
-    if not cid.endswith(".apps.googleusercontent.com") or not secret or redirect!=REDIRECT:
+def config(origin=None):
+    cid=os.getenv("GOOGLE_CLIENT_ID",""); secret=os.getenv("GOOGLE_CLIENT_SECRET","")
+    if not cid.endswith(".apps.googleusercontent.com") or not secret:
         raise HTTPException(503,"Google ainda não configurado.")
+    try:
+        redirect=google_redirect(origin,os.getenv("GOOGLE_REDIRECT_URI",""),os.getenv("GOOGLE_FOREWORD_REDIRECT_URI",""))
+    except ValueError:
+        raise HTTPException(503,"Google ainda não configurado para este endereço.") from None
     return cid,secret,redirect
-def available():
-    try:config();return True
+def available(origin=None):
+    try:config(origin);return True
     except HTTPException:return False
 def b64(b):return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 def invalid():return HTTPException(401,"Autenticação Google inválida ou expirada.")
@@ -62,8 +67,8 @@ def validate_id_token(raw,keys,cid,nonce):
         except (ValueError,TypeError,AttributeError):picture=""
         return (sub,email,name,picture)
     except (jwt.PyJWTError,ValueError,TypeError,KeyError,AttributeError):raise invalid() from None
-def exchange(code,verifier,nonce):
-    cid,secret,redirect=config()
+def exchange(code,verifier,nonce,oauth_config=None):
+    cid,secret,redirect=oauth_config if oauth_config is not None else config()
     try:
         with httpx.Client(timeout=httpx.Timeout(12,connect=5),follow_redirects=False,trust_env=False) as c:
             r=c.post(TOKEN,data={"code":code,"client_id":cid,"client_secret":secret,"redirect_uri":redirect,"grant_type":"authorization_code","code_verifier":verifier})
@@ -83,8 +88,8 @@ class Google:
             except VerificationError:ok=False
         finally:LOCK.release()
         if not row or not ok:raise HTTPException(401,"Senha inválida.")
-    def start(self,req,user=None):
-        cid,_,redirect=config()
+    def start(self,req,user=None,origin=None):
+        cid,_,redirect=config(origin)
         if user:self.confirm(user,req.password)
         self.accounts.rate('oauth:'+digest(req.browser.get_secret_value()).hex())
         state,nonce,verifier=(secrets.token_urlsafe(32) for _ in range(3))
@@ -94,19 +99,21 @@ class Google:
             db.execute("DELETE FROM oauth_enrollments WHERE expires_at<=now()")
             if db.execute("SELECT count(*) FROM oauth_transactions").fetchone()[0]>=100:raise HTTPException(429,"Muitas autenticações pendentes.")
             db.execute("INSERT INTO oauth_transactions VALUES(%s,%s,%s,%s,%s,%s,%s,now()+interval '5 minutes')",
-                (digest(state),digest(req.browser.get_secret_value()),nonce,verifier,"link" if user else "login",user["id"] if user else None,user["session"] if user else None))
+                (oauth_state_digest(state,redirect),digest(req.browser.get_secret_value()),nonce,verifier,"link" if user else "login",user["id"] if user else None,user["session"] if user else None))
         return {"url":AUTH+"?"+urlencode({"client_id":cid,"redirect_uri":redirect,"response_type":"code","scope":"openid email profile","state":state,"nonce":nonce,"code_challenge":b64(hashlib.sha256(verifier.encode()).digest()),"code_challenge_method":"S256","access_type":"online","prompt":"select_account"}),"state":state}
     def session(self,db,uid):
         row=db.execute("SELECT username,admin FROM accounts WHERE id=%s",(uid,)).fetchone()
         return {"token":self.accounts.issue(db,uid),"username":row[0],"admin":row[1],"status":"authenticated"}
-    def finish(self,req):
-        config()
+    def finish(self,req,origin=None):
+        oauth_config=config(origin)
+        try:state_hash=oauth_state_digest(req.state.get_secret_value(),oauth_config[2])
+        except ValueError:raise invalid() from None
         proof=digest(req.browser.get_secret_value())
         # Consume before any outbound token exchange; retries require fresh authorization.
         with self.connect() as db:
-            row=db.execute("DELETE FROM oauth_transactions WHERE state_hash=%s AND browser_hash=%s AND expires_at>now() RETURNING nonce,verifier,mode,account_id,session_hash",(digest(req.state.get_secret_value()),proof)).fetchone()
+            row=db.execute("DELETE FROM oauth_transactions WHERE state_hash=%s AND browser_hash=%s AND expires_at>now() RETURNING nonce,verifier,mode,account_id,session_hash",(state_hash,proof)).fetchone()
         if not row:raise invalid()
-        identity=exchange(req.code.get_secret_value(),row[1],row[0])
+        identity=exchange(req.code.get_secret_value(),row[1],row[0],oauth_config)
         sub,email,name,picture=identity
         with self.connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(4210912)")
