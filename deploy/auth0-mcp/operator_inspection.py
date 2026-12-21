@@ -26,7 +26,7 @@ ROOTS=(
     "/var/backups/avc-auth0-mcp",
 )
 DENY=re.compile(
-    r"(?i)(?:^|[/._-])(?:secret|credential|token|password|passphrase|private|"
+    r"(?i)(?:^|[/._-])(?:secrets?|credentials?|tokens?|passwords?|passphrases?|private|"
     r"keystore|android-signing|avc-owner|auth0-owner|\.ssh|\.aws)(?:$|[/._-])"
 )
 DENY_SUFFIX={".p12",".pfx",".pem",".key",".env"}
