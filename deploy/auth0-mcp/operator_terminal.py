@@ -17,11 +17,11 @@ BLOCKED=("sudo","su","runuser","pkexec","setpriv","nsenter","unshare","mount","u
          "systemd-run","systemctl","loginctl","machinectl","chroot","newuidmap",
          "newgidmap","docker","podman","ctr","crictl","iptables","nft",
          "apt","apt-get","dpkg","dpkg-deb","passwd","chpasswd")
-HIDDEN=("/opt/avc-auth0-mcp","/etc/avc-auth0-mcp","/var/lib/avc-admin-control",
-        "/run/avc-admin-broker.sock","/etc/ai-video-creator.env",
-        "/var/lib/avc-android-release","/var/lib/postgresql",
-        "/var/lib/ai-video-creator","/var/backups/ai-video-creator",
-        "/root/.config","/home/ubuntu/.config","/home/ubuntu/.ssh")
+# The arbitrary diagnostic process cannot see secrets, live application state,
+# persistent data, authentication policy, signing keys or backup contents.
+HIDDEN=("/etc","/root","/home","/var/lib","/var/backups",
+        "/opt/avc-auth0-mcp","/opt/ai-video-creator","/opt/avc-render",
+        "/run/avc-admin-broker.sock","/run/credentials")
 ENV={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","LANG":"C.UTF-8"}
 MAX_ARGS=24
 MAX_ARG_SIZE=2048
