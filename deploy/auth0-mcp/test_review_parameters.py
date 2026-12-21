@@ -28,6 +28,23 @@ class ParameterTests(unittest.TestCase):
         with self.assertRaises(ValueError):v.validate_parameters("worker_start",{"command":"ls"})
         with self.assertRaises(ValueError):v.validate_parameters("publish_android",{"artifact_sha256":"a"*64,"version_code":True})
 
+    def test_android_bound_to_signed_manifest_and_both_channels(self):
+        good={"artifact_sha256":"a"*64,"manifest_sha256":"b"*64,"before_sha256":"c"*64,"stable_sha256":"d"*64,"version_code":37}
+        self.assertEqual(v.validate_parameters("publish_android",good),good)
+        for key in good:
+            bad=dict(good);del bad[key]
+            with self.subTest(key=key),self.assertRaises(ValueError):v.validate_parameters("publish_android",bad)
+        for bad in ({**good,"channel":"stable"},{**good,"version_code":True},{**good,"stable_sha256":""},{**good,"apk_path":"/tmp/x"}):
+            with self.assertRaises(ValueError):v.validate_parameters("publish_android",bad)
+        with self.assertRaises(ValueError):
+            v.reviewed({**self.request,"operation":"publish_android","parameters":good},self.scopes,self.run)
+
+    def test_all_twenty_roles_have_explicit_policy(self):
+        self.assertEqual(set(v.ROLE_POLICY),set(v.ROLES))
+        self.assertEqual(len(v.ROLES),20)
+        self.assertTrue(v.ROLE_POLICY["restore_production"].startswith("withheld_"))
+        self.assertTrue(v.ROLE_POLICY["firewall_apply"].startswith("withheld_"))
+
     def test_ticket_binds_exact_parameters(self):
         ticket=v.reviewed(self.request,self.scopes,self.run)
         self.assertEqual(ticket["parameters"],self.params)
