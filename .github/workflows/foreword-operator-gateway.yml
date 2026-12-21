@@ -25,4 +25,14 @@ jobs:
           env -i PATH=/usr/bin:/bin HOME=/nonexistent python3 -B -m unittest -v test_operator_terminal
       - name: Pinned operator asset SHA256 values
         working-directory: deploy/auth0-mcp
-        run: sha256sum admin_tools.py broker.py operator_terminal.py test_operator_terminal.py
+        run: sha256sum admin_tools.py broker.py operator_terminal.py complement_recovery.py test_operator_terminal.py
+      - name: Root fixture for transactional installer and recovery
+        working-directory: deploy/auth0-mcp
+        run: |
+          sudo env GITHUB_ACTIONS=true /usr/bin/python3 -B -m unittest -v test_complement_installer test_complement_recovery
+      - name: Full backend MCP regression
+        run: |
+          python3 -m pip install -r deploy/auth0-mcp/requirements.txt
+          cd deploy/auth0-mcp
+          python3 -B -m unittest -q test_adapter_update test_release_control test_admin test_policy test_server test_nginx test_bootstrap_v2 test_review_parameters test_complement_roles test_reviewed_payloads test_render_actions test_android_signing test_new_reviewed_assets test_operator_terminal
+          systemd-analyze verify avc-reviewed-*.service ai-video-worker.service
