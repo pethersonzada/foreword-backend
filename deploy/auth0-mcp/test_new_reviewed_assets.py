@@ -58,7 +58,7 @@ class Assets(unittest.TestCase):
             revision="a"*40
             release=base/"releases"/revision;release.mkdir(parents=True)
             files={}
-            for name in ("render_worker.py","cinema_direction.py","render_media.py"):
+            for name in ("render_worker.py","cinema_direction.py","render_media.py","render_capacity.py"):
                 raw=name.encode();(current/name).write_bytes(raw)
                 files["backend/"+name]=hashlib.sha256(raw).hexdigest()
             raw=json.dumps({"revision":revision,"files":files}).encode()

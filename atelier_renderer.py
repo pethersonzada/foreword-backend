@@ -15,6 +15,7 @@ import tempfile
 import time
 
 from cinema_direction import DirectionBoard
+from render_media import run as run_media
 from render_worker import RenderError, RenderAudioError, AUDIO_ERROR_CODES, MAX_FRAMES, MAX_BYTES
 
 
@@ -78,7 +79,7 @@ class AtelierRenderer:
         except (OSError, ValueError, subprocess.SubprocessError):
             log.warning("atelier phase=resources unavailable")
 
-    def __init__(self, checkout, assets, python, node="/usr/bin/node", timeout=1650):
+    def __init__(self, checkout, assets, python, node="/usr/bin/node", timeout=1650, *, capacity=None):
         self.web = Path(checkout).resolve(strict=True) / "web"
         self.entry = (self.web / "atelier/render-production.mjs").resolve(strict=True)
         self.assets = Path(assets).resolve(strict=True)
@@ -93,6 +94,7 @@ class AtelierRenderer:
         if not 1 <= timeout <= 1650:
             raise RenderError("render_timeout_limit")
         self.timeout = timeout
+        self.capacity = capacity
 
     @staticmethod
     def _stop(process):
@@ -112,6 +114,10 @@ class AtelierRenderer:
             pass
         process.wait(timeout=5)
 
+    def check_capacity(self, *, active=False):
+        if self.capacity is not None:
+            self.capacity.require(active=active)
+
     def render(self, board, profile, output, progress, cancelled):
         return self.render_with_phases(board,profile,output,progress,cancelled,None)
 
@@ -120,6 +126,7 @@ class AtelierRenderer:
             raise RenderError("profile")
         if cancelled():
             raise RenderError("cancelled_or_expired")
+        self.check_capacity()
         valid = DirectionBoard.model_validate(board)
         raw = valid.model_dump_json(exclude_none=True).encode("utf-8")
         if len(raw) > 96_000:
@@ -164,6 +171,7 @@ class AtelierRenderer:
                         next_report = now + 15
                     if cancelled() or time.monotonic() >= deadline:
                         raise RenderError("cancelled_or_expired")
+                    self.check_capacity(active=True)
                     time.sleep(.25)
                 self._metrics(metrics_in, phase, audio_errors)
                 log.warning('atelier phase=process_exit elapsed_s=%.1f exit_code=%s', time.monotonic()-started, process.returncode)
@@ -179,10 +187,10 @@ class AtelierRenderer:
                     phase('validation')
                 probe_start = time.monotonic()
                 log.warning('atelier phase=probe_start')
-                report = subprocess.run(
-                    ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+                report = run_media(
+                    ["ffprobe", "-v", "error", "-threads", "1", "-count_frames", "-select_streams", "v:0",
                      "-show_entries", "stream=nb_read_frames", "-of", "json", str(output)],
-                    capture_output=True, check=True, timeout=60, env=env,
+                    60, guard=lambda: self.check_capacity(active=True), env=env,
                 )
                 total = int(json.loads(report.stdout)["streams"][0]["nb_read_frames"])
                 if not 0 < total <= MAX_FRAMES:

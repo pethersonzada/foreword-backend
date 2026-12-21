@@ -67,7 +67,7 @@ def worker_revision(revision, expected):
     require(set(m)=={"revision","files"} and m["revision"]==revision and isinstance(m["files"],dict))
     # A reviewed wheelhouse/checkout is staged by the independent operator.
     # No download, installation, archive extraction or executable as root.
-    required={"backend/render_service.py","backend/render_worker.py","backend/atelier_renderer.py","backend/render_media.py","backend/cinema_direction.py"}
+    required={"backend/render_service.py","backend/render_worker.py","backend/atelier_renderer.py","backend/render_media.py","backend/render_capacity.py","backend/cinema_direction.py"}
     require(required<=set(m["files"]) and 0<len(m["files"])<=20000)
     actual=set()
     for p in base.rglob("*"):

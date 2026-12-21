@@ -16,6 +16,7 @@ from typing import Protocol
 
 from cinema_direction import DirectionBoard
 from render_media import verify_media, MediaValidationError
+from render_capacity import CapacityError
 
 log = logging.getLogger("avc.render")
 
@@ -218,7 +219,14 @@ class Ledger:
             raise RenderError("path")
         return self.root / f"{ident}-{attempt}.mp4"
 
-    def run_one(self, adapter: Renderer):
+    def run_one(self, adapter: Renderer, *, admit=None):
+        # Fail before SQLite claim so queued jobs do not consume attempts when
+        # the host is under pressure.  The adapter rechecks before spawning.
+        if admit is not None:
+            try:
+                admit()
+            except CapacityError:
+                return None
         job = self.claim()
         if job is None:
             return None
@@ -252,7 +260,9 @@ class Ledger:
             self.report_phase(ident,attempt,"validation")
             phase = "media_validation"
             log.warning("render phase=media_validation elapsed_s=%.1f", time.monotonic()-started)
-            validation = verify_media(output,job["profile"],row["total"],cues)
+            capacity_check = getattr(adapter, "check_capacity", None)
+            guard = (lambda: capacity_check(active=True)) if capacity_check is not None else None
+            validation = verify_media(output,job["profile"],row["total"],cues,guard=guard)
             validation["srt_digest"]=sha256(output.with_suffix(".srt").read_bytes()).hexdigest()
             expected = (1080,1920) if job["profile"]=="cinema-1080" else (720,1280)
             if (validation.get("codec"),validation.get("audio"),validation.get("fps"),
@@ -271,6 +281,9 @@ class Ledger:
             if isinstance(exc,RenderAudioError):
                 error=exc.code
                 log.warning("render phase=%s audio_code=%s elapsed_s=%.1f", phase,error,time.monotonic()-started)
+            if isinstance(exc,CapacityError):
+                error=exc.code
+                log.warning("render phase=%s capacity_code=%s elapsed_s=%.1f", phase,error,time.monotonic()-started)
             if isinstance(exc,MediaValidationError):
                 log.warning("render phase=%s validation_code=%s elapsed_s=%.1f", phase, exc.code, time.monotonic()-started)
             log.warning("render phase=%s exception=%s elapsed_s=%.1f", phase, type(exc).__name__, time.monotonic()-started)

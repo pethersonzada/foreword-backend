@@ -51,7 +51,7 @@ def main():
     # Refuse rather than destabilize production. An approved smaller engine
     # must demonstrate resource feasibility before lowering this ceiling.
     available=next(int(s.split()[1]) for s in Path("/proc/meminfo").read_text().splitlines() if s.startswith("MemAvailable:"))
-    if available<384*1024:raise RuntimeError("insufficient memory")
+    if available<2560*1024:raise RuntimeError("insufficient memory for full Atelier")
     py=release/"runtime/bin/python"
     args=[str(py),str(release/"backend/render_service.py"),"--root",str(ROOT),"--checkout",str(release/"frontend"),
           "--assets",str(release/"assets"),"--python",str(py),"--node","/usr/bin/node"]
