@@ -53,7 +53,8 @@ def inventory(root, suffixes):
 def read(op,run,db,unit):
     if op=="reviewed_results":return reviewed_results(unit)
     if op=="reviewed_inventory":
-        return {"roles":{r:{"manifest_present":(TRUST/(r+".json")).is_file(),"scope":"infra:"+scope}
+        return {"roles":{r:{"manifest_present":(TRUST/(r+".json")).is_file(),"scope":"infra:"+scope,
+                             "complement_policy":ROLE_POLICY[r]}
             for r,scope in ROLES.items()},"presence_is_not_approval":True}
     if op in QUERIES:return {"rows":db(QUERIES[op])}
     if op=="process_summary":
@@ -134,6 +135,23 @@ ROLES={
  "job_generate":"services","job_cancel":"services","job_resume":"services",
  "project_apply":"files","project_restore":"files"
 }
+# All twenty advertised roles have an explicit policy. An absent manifest
+# means no dispatch; a status description is never a capability grant.
+ROLE_POLICY={
+ "worker_start":"requires_reviewed_worker_runtime","worker_stop":"fixed_worker_only",
+ "worker_restart":"requires_reviewed_worker_runtime","package_upgrade":"exact_reviewed_package_map",
+ "backend_release":"legacy_four_file_release_plan","backend_revert":"legacy_four_file_rollback_plan",
+ "worker_release":"verified_immutable_runtime","worker_revert":"verified_previous_runtime",
+ "migration":"fixed_008_and_encrypted_backup","restore_rehearsal":"isolated_database_rehearsal",
+ "restore_production":"withheld_without_independent_restore_rehearsal_and_production_plan",
+ "publish_android":"already_signed_candidate_and_channel_compare_and_swap",
+ "publish_web":"withheld_without_reviewed_web_release_plan",
+ "caddy_apply":"withheld_without_reviewed_host_specific_route_plan",
+ "firewall_apply":"withheld_without_reviewed_network_plan_and_recovery_access",
+ "job_generate":"tenant_job_and_fixed_profile","job_cancel":"tenant_job",
+ "job_resume":"tenant_job","project_apply":"data_only_render_policy",
+ "project_restore":"data_only_previous_render_policy",
+}
 SCOPES["reviewed_inventory"]="infra:system"
 SCOPES["reviewed_results"]="infra:system"
 TRUST=Path("/etc/avc-auth0-mcp/reviewed")
@@ -153,7 +171,7 @@ def validate_parameters(role, parameters):
         "job_generate": {"job_id", "profile"},
         "job_cancel": {"job_id"},
         "job_resume": {"job_id"},
-        "publish_android": {"artifact_sha256", "version_code"},
+        "publish_android": {"artifact_sha256", "version_code", "manifest_sha256", "before_sha256", "stable_sha256"},
         "worker_release": {"revision", "manifest_sha256"},
         "worker_revert": {"revision", "manifest_sha256"},
         "migration": {"migration_id"},
@@ -180,10 +198,11 @@ def validate_parameters(role, parameters):
             raise ValueError("artifact hash")
         if type(out["version_code"]) is not int or not 1 <= out["version_code"] <= 2100000000:
             raise ValueError("version code")
-    for key in keys & {"manifest_sha256", "before_sha256", "after_sha256"}:
+    for key in keys & {"manifest_sha256", "before_sha256", "after_sha256", "stable_sha256"}:
+        if key=="stable_sha256" and out[key] is None:continue
         if type(out[key]) is not str or not re.fullmatch("[a-f0-9]{64}",out[key]):
             raise ValueError("hash")
-    if "before_sha256" in keys and out["before_sha256"] == out["after_sha256"]:
+    if {"before_sha256", "after_sha256"} <= keys and out["before_sha256"] == out["after_sha256"]:
         raise ValueError("identical hashes")
     if "revision" in keys and (type(out["revision"]) is not str or not re.fullmatch("[a-f0-9]{40}",out["revision"])):
         raise ValueError("revision")
@@ -312,6 +331,18 @@ def reviewed_results(unit):
                 and record["invocation_id"]==results["restore_rehearsal"]["InvocationID"]
                 and (record["status"]!="passed" or record["phase"]=="complete"))
             if valid:results["restore_rehearsal"]["rehearsal"]=record
+        except (OSError,ValueError,RuntimeError,TypeError):pass
+    if "publish_android" in results:
+        try:
+            data=json.loads(release.secure_read(CONTROL/"android-publication-result.json",4096))
+            valid=(type(data) is dict and set(data)=={"invocation_id","artifact_sha256","manifest_sha256","version_code","status"}
+                and data["invocation_id"]==results["publish_android"]["InvocationID"]
+                and isinstance(data["invocation_id"],str) and re.fullmatch("[a-f0-9]{32}",data["invocation_id"])
+                and all(isinstance(data[k],str) and re.fullmatch("[a-f0-9]{64}",data[k]) for k in ("artifact_sha256","manifest_sha256"))
+                and type(data["version_code"]) is int and 1<=data["version_code"]<=2100000000
+                and data["status"] in ("failed","published")
+                and (data["status"]!="published" or (results["publish_android"]["Result"]=="success" and results["publish_android"]["ExecMainStatus"]=="0")))
+            if valid:results["publish_android"]["publication"]=data
         except (OSError,ValueError,RuntimeError,TypeError):pass
     return {"reviewed":results}
 
