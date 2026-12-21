@@ -349,6 +349,7 @@ def remove_new(path,expected=None,role=None):
     if check_new(path,expected,role):path.unlink();sync(path.parent)
 def recover(backup):
     safe(backup)
+    check(not os.path.lexists(backup/"COMMITTED"),"Committed install cannot be recovered")
     marker=backup/"PREPARED"
     if not os.path.lexists(marker):
         # No live mutation can precede the durable marker. Verify rather than
@@ -445,6 +446,29 @@ def apply(d,backup,prepared=False):
         try:restore(backup)
         except BaseException:log(backup,"RECOVERY_REQUIRED");raise
         raise
+def verify_applied():
+    backup=journal()
+    safe(backup)
+    check((backup/"COMMITTED").is_file() and (backup/"COMMITTED").read_text()==REV+"\\n",
+          "Incomplete transaction: explicit recovery required")
+    safe(TRUST)
+    verify(DEST,{**BEFORE,**{n:AFTER[n] for n in CHANGES}})
+    for name,root in EXTRA.items():verify(root,{name:AFTER[name]})
+    for role in ROLES:
+        payload,unit=role_assets(role)
+        verify(TRUST,{payload:AFTER[payload]})
+        verify(SYSTEM,{unit:AFTER[unit]})
+        p=TRUST/(role+".json")
+        data=json.loads(p.read_bytes())
+        check(set(data)=={"role","revision","unit_sha256","artifact_sha256","expires"}
+              and data["role"]==role and data["revision"]==REV
+              and data["unit_sha256"]==AFTER[unit]
+              and data["artifact_sha256"]==AFTER[payload]
+              and type(data["expires"]) is int,"Role manifest inconsistent")
+    check(json.loads((GUARD/"plan.json").read_bytes())==guard_plan(),"Guard plan mismatch")
+    ready()
+    print("PASS: Foreword operator complement already installed and hash-verified; no mutation.")
+
 def main():
     os.umask(0o077)
     check(os.geteuid()==0 and platform.node()==HOST and platform.machine()=="x86_64" and sys.stdin.isatty() and sys.argv[1:] in ([],["--recover"]),"Invalid host or session")
@@ -453,6 +477,8 @@ def main():
         if d==TRUST and not os.path.lexists(d):continue
         safe(d)
     require_complete()
+    if sys.argv[1:]==[] and os.path.lexists(journal()):
+        verify_applied();return
     if sys.argv[1:]==["--recover"]:
         check(input("Digite RECUPERAR-AVC-COMPLEMENTO após revisão independente: ")=="RECUPERAR-AVC-COMPLEMENTO","Cancelled")
         for p in (Path("/run/lock/ai-video-ops.lock"),STATE/"ticket.lock",STATE/"adapter-update/lock"):lock(p)
