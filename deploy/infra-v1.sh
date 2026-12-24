@@ -232,7 +232,7 @@ runuser -u ai-video -- "$appdir/.venv/bin/python" -m pip --disable-pip-version-c
 runuser -u ai-video -- "$appdir/.venv/bin/python" -m pip check
 runuser -u ai-video -- "$appdir/.venv/bin/python" -m pip freeze
 if [[ ! -f "$envfile" ]]; then
-  (umask 077; printf 'DATABASE_URL=postgresql:///ai_video?user=ai-video&host=/var/run/postgresql&sslmode=disable\nOWNER_TOKEN=%s\nAPP_ORIGINS=https://ai-video-creator-pearl.vercel.app\n' "$(python3 -c 'import secrets; print(secrets.token_hex(32))')" > "$envfile")
+  (umask 077; printf 'DATABASE_URL=postgresql:///ai_video?user=ai-video&host=/var/run/postgresql&sslmode=disable\nOWNER_TOKEN=%s\nAPP_ORIGINS=https://foreword.vercel.app https://ai-video-creator-pearl.vercel.app\n' "$(python3 -c 'import secrets; print(secrets.token_hex(32))')" > "$envfile")
 fi
 chown root:root "$envfile"
 chmod 0600 "$envfile"
