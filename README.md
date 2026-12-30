@@ -21,3 +21,8 @@ Os testes de renderização unitários validam contratos e mídia sintética. A 
 A configuração de modelos Google na produção e a assinatura Android exigem procedimentos próprios; não usar este README como autorização administrativa.
 
 Para publicação, siga SECURITY.md e os procedimentos protegidos em deploy/OPS.md. Preserve backups e cadeia de recuperação. Nunca exponha tokens ou chaves.
+
+
+## Operação de release e recuperação
+
+O backend não publica APK. Android é distribuído exclusivamente pelo publicador restrito na Oracle, conforme o [README do frontend](https://github.com/pethersonzada/foreword-frontend#publicação-e-homologação). O workflow `oracle-ops.yml` executa operações específicas de infraestrutura, não é o publicador Android. `VM_OPS_SSH_KEY` e `VM_OPS_KNOWN_HOSTS` autenticam o transporte administrativo; não trocar sem validar acesso sucessor e preservar rollback. Manter cópia cifrada dos originais, configurações de produção, credenciais revogáveis e backup do PostgreSQL com ensaio de restauração. Não publicar segredos, não usar credenciais de Android para administrar o backend.
