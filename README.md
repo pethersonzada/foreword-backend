@@ -25,4 +25,8 @@ Para publicação, siga SECURITY.md e os procedimentos protegidos em deploy/OPS.
 
 ## Operação de release e recuperação
 
-O backend não publica APK. Android é distribuído exclusivamente pelo publicador restrito na Oracle, conforme o [README do frontend](https://github.com/pethersonzada/foreword-frontend#publicação-e-homologação). O workflow `oracle-ops.yml` executa operações específicas de infraestrutura, não é o publicador Android. `VM_OPS_SSH_KEY` e `VM_OPS_KNOWN_HOSTS` autenticam o transporte administrativo; não trocar sem validar acesso sucessor e preservar rollback. Manter cópia cifrada dos originais, configurações de produção, credenciais revogáveis e backup do PostgreSQL com ensaio de restauração. Não publicar segredos, não usar credenciais de Android para administrar o backend.
+O backend não publica APK. Android é distribuído exclusivamente pelo publicador restrito na Oracle, conforme o [README do frontend](https://github.com/pethersonzada/foreword-frontend#publicação-e-homologação). O workflow `oracle-ops.yml` executa operações específicas de infraestrutura, não é o publicador Android. `FOREWORD_VM_OPS_SSH_KEY` e `FOREWORD_VM_OPS_KNOWN_HOSTS` autenticam o transporte administrativo; não trocar sem validar acesso sucessor e preservar rollback. Manter cópia cifrada dos originais, configurações de produção, credenciais revogáveis e backup do PostgreSQL com ensaio de restauração. Não publicar segredos, não usar credenciais de Android para administrar o backend.
+
+## Credenciais e continuidade de publicação
+
+Consulte [o procedimento de credenciais e recuperação](docs/credenciais-e-publicacao.md) e [AGENTS.md](AGENTS.md) antes de publicar ou migrar nomes de Secrets/Variables. Referências legadas permanecem compatíveis durante a transição. Nenhuma troca de chave ou remoção de credenciais faz parte da padronização de nomes.

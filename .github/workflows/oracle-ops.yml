@@ -22,8 +22,8 @@ jobs:
       - name: Executar operacao restrita
         shell: bash
         env:
-          SSH_KEY: ${{ secrets.VM_OPS_SSH_KEY }}
-          SSH_HOST_KEY: ${{ secrets.VM_OPS_KNOWN_HOSTS }}
+          SSH_KEY: ${{ secrets.FOREWORD_VM_OPS_SSH_KEY || secrets.VM_OPS_SSH_KEY }}
+          SSH_HOST_KEY: ${{ secrets.FOREWORD_VM_OPS_KNOWN_HOSTS || secrets.VM_OPS_KNOWN_HOSTS }}
           MANUAL_OPERATION: ${{ inputs.operation }}
           GH_TOKEN: ${{ github.token }}
         run: |
