@@ -1,0 +1,65 @@
+name: Backend source checks (no deployment)
+on:
+  push:
+    branches: [main]
+    paths: ['*.py','*.sql','requirements.txt','tests/**','.github/workflows/backend-source-checks.yml']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated test dependencies
+        run: |
+          python3 -m venv .qa
+          .qa/bin/pip install --only-binary=:all: -r requirements.txt
+          command -v ffmpeg && command -v ffprobe
+      - name: Offline contract and security regression
+        run: |
+          .qa/bin/python -m unittest test_cinema_direction test_compact_episode test_private_auth test_production test_production_fallback test_render_api test_render_observability test_render_phase_progress test_render_worker test_stage_diagnostics test_trial_preservation test_voice_diagnostics test_atelier_renderer
+  postgres:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [test_apk34_queue, test_operation_reconciliation, test_production_postgres]
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ai_video_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CANDIDATE_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
+      DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
+      PRODUCTION_TEST_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
+      PRODUCTION_TEST_RUNTIME: postgresql://production_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
+      APP_ORIGINS: https://localhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated test dependencies
+        run: |
+          python3 -m venv .qa
+          .qa/bin/pip install --only-binary=:all: -r requirements.txt
+      - name: Run test against disposable PostgreSQL
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          set -euo pipefail
+          export BYOK_MASTER_KEY="$(openssl rand -base64 32)"
+          .qa/bin/python -m unittest "$MODULE"
