@@ -1,0 +1,32 @@
+name: Homologação de credenciais padronizadas (temporário)
+on:
+  push:
+    branches: ['recuperacao/cofre-credenciais-20261230']
+    paths: ['.github/workflows/validar-credenciais-temporario.yml']
+permissions: {}
+jobs:
+  validate:
+    if: github.repository == 'pethersonzada/foreword-backend' && github.actor == 'pethersonzada' && github.triggering_actor == 'pethersonzada' && github.ref == 'refs/heads/recuperacao/cofre-credenciais-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validar igualdade das credenciais sem exibir valores
+        env:
+          OLD0: ${{ secrets.VM_OPS_SSH_KEY }}
+          NEW0: ${{ secrets.FOREWORD_VM_OPS_SSH_KEY }}
+          OLD1: ${{ secrets.VM_OPS_KNOWN_HOSTS }}
+          NEW1: ${{ secrets.FOREWORD_VM_OPS_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, hashlib, hmac, os, pathlib, subprocess, tempfile
+          names = ["FOREWORD_VM_OPS_SSH_KEY","FOREWORD_VM_OPS_KNOWN_HOSTS"]
+          for i,name in enumerate(names):
+              a=os.environ.get("OLD"+str(i),"").encode()
+              b=os.environ.get("NEW"+str(i),"").encode()
+              if not a or not b or not hmac.compare_digest(a,b):
+                  raise SystemExit("Valor ausente ou divergente: "+name)
+              print("Igualdade confirmada: "+name)
+          PY
