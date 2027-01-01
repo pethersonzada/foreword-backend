@@ -145,6 +145,14 @@ class Candidate(unittest.TestCase):
       self.assertEqual(duplicate.json()["id"],jid)
       self.assertEqual(len(seen),before+1)
       self.assertEqual(result["attempt"],1)
+      completed=c.get("/api/jobs/"+jid,headers=h).json()
+      for _ in range(2):
+        cancelled=c.post("/api/jobs/"+jid+"/cancel",headers=h,json={})
+        self.assertEqual(cancelled.status_code,200)
+        self.assertEqual(cancelled.json()["status"],"succeeded")
+        self.assertEqual(cancelled.json()["updatedAt"],completed["updatedAt"])
+      self.assertEqual(c.post("/api/jobs/"+jid+"/cancel",headers=other,json={}).status_code,404)
+
       self.assertEqual(c.post("/api/production/jobs",headers=idem,json={**body,"category":"horror"}).status_code,409)
       isolated=c.post("/api/jobs",headers={**other,"Idempotency-Key":key},json={"provider":"assisted","storyboard":BOARD})
       self.assertEqual(isolated.status_code,202,isolated.text);self.assertNotEqual(isolated.json()["id"],jid)
