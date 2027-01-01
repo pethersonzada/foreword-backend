@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [test_apk34_queue, test_operation_reconciliation, test_production_postgres]
+        module: [test_apk34_queue, test_operation_reconciliation, test_production_postgres, test_candidate_integration]
     services:
       postgres:
         image: postgres:14
@@ -51,7 +51,7 @@ jobs:
       DATABASE_URL: postgresql://candidate_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
       PRODUCTION_TEST_ADMIN: postgresql://runner:test-only@127.0.0.1:5432/ai_video_test?sslmode=disable
       PRODUCTION_TEST_RUNTIME: postgresql://production_runtime:test-runtime@127.0.0.1:5432/ai_video_test?sslmode=disable
-      APP_ORIGINS: https://localhost
+      APP_ORIGINS: https://localhost https://ai-video-creator-pearl.vercel.app https://foreword.vercel.app
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

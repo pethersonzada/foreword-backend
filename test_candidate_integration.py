@@ -13,6 +13,7 @@ from ai_multi import Orchestrator
 ADMIN=os.environ["CANDIDATE_ADMIN"]
 RUNTIME=os.environ["DATABASE_URL"]
 WEB="https://ai-video-creator-pearl.vercel.app"
+FOREWORD_WEB="https://foreword.vercel.app"
 ANDROID="https://localhost"
 PASS="fixture-password-12345"
 BOARD={"title":"Legacy","scenes":[{"lines":["A porta abriu."]},{"lines":["Ela entrou."]}]}
@@ -44,8 +45,22 @@ class Candidate(unittest.TestCase):
       body=json.loads(req.content);seen.append(req.url.host)
       assert req.headers["Authorization"]=="Bearer fixture-key-not-real"
       raw=json.loads(body["messages"][1]["content"])
-      op=raw["operation"]
-      data=IDEA if op=="idea" else outline() if op=="outline" else sample()
+      # Episodes now use the compact direction contract. The real server
+      # compiles the approved lines and canonical cast; a full-board mock
+      # would exercise the removed transport instead of the production one.
+      if "lines" in raw:
+        assert body["response_format"]["type"]=="json_schema"
+        assert body["response_format"]["json_schema"]["strict"]
+        assert len(raw["lines"])==2 and [x["index"] for x in raw["lines"]]==[0,1]
+        op="episode"
+        def shot(index):
+          return {"intent":"Joana investiga a estação","lineIndex":index,"light":"work",
+                  "actors":[{"index":0,"pose":"listen","mood":"worry"}],"camera":"close"}
+        data={"scenes":[{"label":"Exterior","stage":"relay-yard","shots":[shot(0)]},
+                        {"label":"Painel","stage":"relay-control","shots":[shot(1)]}]}
+      else:
+        op=raw["operation"]
+        data=IDEA if op=="idea" else outline() if op=="outline" else sample()
       if op=="outline":
         data["episodes"]=[dict(data["episodes"][0],title="Parte "+str(i+1)) for i in range(raw["parts"])]
       if op=="scene":data=raw["board"];data["scenes"][raw["scene"]]["shots"][0]["camera"]["side"]=0.4
@@ -70,7 +85,7 @@ class Candidate(unittest.TestCase):
       return result["result"]
     with patch.object(api,"Orchestrator",side_effect=lambda store:Orchestrator(store,httpx.MockTransport(transport))),TestClient(api.app) as c:
       self.assertEqual(c.get("/ready").json(),{"status":"ready","release":"cinema-production-v1"})
-      for origin in (WEB,ANDROID):
+      for origin in (WEB,FOREWORD_WEB,ANDROID):
         r=c.options("/api/auth/login",headers={"Origin":origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,content-type"})
         self.assertEqual(r.status_code,200);self.assertEqual(r.headers["access-control-allow-origin"],origin)
       self.assertEqual(c.post("/api/auth/login",headers={"Origin":"https://evil.invalid"},json={"username":"owner","password":PASS}).status_code,403)
