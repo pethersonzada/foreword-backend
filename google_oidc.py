@@ -9,6 +9,8 @@ from argon2.exceptions import VerificationError
 from accounts import Accounts,HASH,LOCK,DUMMY,digest,username_of,registration_identity
 
 REDIRECT="https://ai-video-creator-pearl.vercel.app/oauth-google.html"
+FOREWORD_REDIRECT="https://foreword.vercel.app/oauth-google.html"
+REVIEWED_REDIRECTS=frozenset((REDIRECT,FOREWORD_REDIRECT))
 AUTH="https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN="https://oauth2.googleapis.com/token"
 JWKS="https://www.googleapis.com/oauth2/v3/certs"
@@ -31,7 +33,7 @@ class Password(Strict):
     password:SecretStr=Field(min_length=12,max_length=128)
 def config():
     cid=os.getenv("GOOGLE_CLIENT_ID",""); secret=os.getenv("GOOGLE_CLIENT_SECRET",""); redirect=os.getenv("GOOGLE_REDIRECT_URI","")
-    if not cid.endswith(".apps.googleusercontent.com") or not secret or redirect!=REDIRECT:
+    if not cid.endswith(".apps.googleusercontent.com") or not secret or redirect not in REVIEWED_REDIRECTS:
         raise HTTPException(503,"Google ainda não configurado.")
     return cid,secret,redirect
 def available():

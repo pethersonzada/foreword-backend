@@ -176,8 +176,12 @@ class Queue:
     def cancel(self,account_id,job_id):
         with self.tenant(account_id) as db:
             row = db.execute(
-                "UPDATE video_jobs SET status=CASE WHEN status='queued' THEN 'cancelled' WHEN status='running' THEN 'cancel_requested' ELSE status END,updated_at=now() WHERE id=%s RETURNING "+FIELDS,
+                "UPDATE video_jobs SET status=CASE WHEN status='queued' THEN 'cancelled' WHEN status='running' THEN 'cancel_requested' ELSE status END,updated_at=now() WHERE id=%s AND status IN ('queued','running') RETURNING "+FIELDS,
                 (job_id,)).fetchone()
+            if row is None:
+                # Repeated cancellation cannot extend the watchdog deadline or
+                # change the timestamp of a completed task. RLS remains in force.
+                row = db.execute("SELECT "+FIELDS+" FROM video_jobs WHERE id=%s",(job_id,)).fetchone()
         self.wake.set()
         return snapshot(row) if row else None
 

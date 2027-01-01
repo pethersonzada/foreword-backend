@@ -56,3 +56,18 @@ class APK34QueueTest(unittest.TestCase):
             with psycopg.connect(admin) as db:
                 self.assertEqual(db.execute("SELECT request FROM video_jobs WHERE id=%s",(new,)).fetchone()[0],db.execute("SELECT request FROM video_jobs WHERE id=%s",(failed,)).fetchone()[0])
             self.assertEqual(client.get("/api/jobs/"+str(ident),headers=h).json()["status"],"succeeded")
+            # A second cancellation must never reset the deadline while the
+            # worker is still handling the first cancellation.
+            row=api.queue.claim()
+            self.assertEqual(str(row[0]),new)
+            cancel_url="/api/jobs/"+new+"/cancel"
+            first_cancel=client.post(cancel_url,headers=h,json={}).json()
+            self.assertEqual(first_cancel["status"],"cancel_requested")
+            with psycopg.connect(admin) as db:
+                db.execute("UPDATE video_jobs SET updated_at=now()-interval '7 minutes' WHERE id=%s",(uuid.UUID(new),))
+            stale=client.get("/api/jobs/"+new,headers=h).json()
+            second_cancel=client.post(cancel_url,headers=h,json={}).json()
+            self.assertEqual(second_cancel["updatedAt"],stale["updatedAt"])
+            api.queue.expire()
+            self.assertEqual(client.get("/api/jobs/"+new,headers=h).json()["status"],"cancelled")
+

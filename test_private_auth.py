@@ -6,12 +6,20 @@ import jwt
 from fastapi.testclient import TestClient
 from app import app,connect
 from accounts import Accounts
-from google_oidc import validate_id_token,REDIRECT
+from google_oidc import validate_id_token,REDIRECT,FOREWORD_REDIRECT,config
 from fastapi import HTTPException
 CID="test-client.apps.googleusercontent.com"
 P1=("google-sub-a","same@example.test","Alice Google","https://lh3.googleusercontent.com/a/test")
 P2=("google-sub-new","same@example.test","New Google","")
 class GoogleTests(unittest.TestCase):
+ def test_exact_reviewed_google_callbacks_only(self):
+    for redirect in (REDIRECT,FOREWORD_REDIRECT):
+      with patch.dict(os.environ,{"GOOGLE_CLIENT_ID":CID,"GOOGLE_CLIENT_SECRET":"fixture-secret","GOOGLE_REDIRECT_URI":redirect}):
+        self.assertEqual(config()[2],redirect)
+    for redirect in ("https://foreword.vercel.app.evil.test/oauth-google.html",FOREWORD_REDIRECT+"?next=evil",FOREWORD_REDIRECT+"/","http://foreword.vercel.app/oauth-google.html"):
+      with patch.dict(os.environ,{"GOOGLE_CLIENT_ID":CID,"GOOGLE_CLIENT_SECRET":"fixture-secret","GOOGLE_REDIRECT_URI":redirect}):
+        with self.assertRaises(HTTPException):config()
+
  def test_signed_claims(self):
     key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
     jwk=jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(),as_dict=True);jwk.update(kid="test",use="sig")
