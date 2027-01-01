@@ -24,6 +24,14 @@ log = logging.getLogger('avc.render')
 # Strict allowlist: never relay arbitrary child output, filenames or error messages.
 METRIC = re.compile(r"AVC_RENDER (?:voice_start|voice_done|audio_preflight_done|render_start|render_done|verify_done|encoder_done|mux_done) elapsed_ms=[0-9]{1,10}|AVC_RENDER frames_start total=[0-9]{1,4}|AVC_RENDER frames_progress done=[0-9]{1,4} total=[0-9]{1,4} elapsed_ms=[0-9]{1,10} drain_ms=[0-9]{1,10}|AVC_RENDER metrics pose_ms=[0-9]{1,10} submit_ms=[0-9]{1,10} readback_ms=[0-9]{1,10} transfer_ms=[0-9]{1,10} drain_ms=[0-9]{1,10}")
 
+# Timing-only diagnostics, deliberately separate from the strict progress protocol.
+# Fields are fixed, numeric, and cannot contain storyboard text or credentials.
+PIPELINE_FIELDS = ("capture_ms", "pose_ms", "submit_ms", "snapshot_ms", "callback_ms",
+                   "serialize_ms", "ipc_ms", "copy_ms", "wait_ms", "drain_ms",
+                   "encoder_frames", "encoder_media_us", "delta_ms")
+PIPELINE_DIAGNOSTIC = re.compile(r"AVC_DIAGNOSTIC pipeline done=[0-9]{1,4}" +
+    "".join(r" " + field + r"=[0-9]{1,10}" for field in PIPELINE_FIELDS))
+
 AUDIO_DIAGNOSTIC = re.compile(r"AVC_AUDIO_(ERROR|RETRY) code=([a-z_]{1,40}) kind=(ValueError|TypeError|IndexError|KeyError|RuntimeError|OSError|TimeoutExpired|CalledProcessError|FloatingPointError|OverflowError|InvalidArgument|Fail|RuntimeException|AssertionError|AudioFailure|Unknown) shot=(-1|[0-9]{1,3}) attempt=([0-3])")
 
 class AtelierRenderer:
@@ -47,6 +55,9 @@ class AtelierRenderer:
             if diagnostic and diagnostic[2] in AUDIO_ERROR_CODES and -1<=int(diagnostic[4])<=127:
                 log.warning("%s",text)
                 if audio_errors is not None and diagnostic[1]=="ERROR":audio_errors.append(diagnostic[2])
+                continue
+            if PIPELINE_DIAGNOSTIC.fullmatch(text):
+                log.warning("%s", text)
                 continue
             if METRIC.fullmatch(text):
                 log.warning("%s", text)

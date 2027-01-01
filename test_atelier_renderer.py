@@ -1,12 +1,13 @@
 """Process boundary tests; no provider, model download or production host."""
 import os
+import io
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from atelier_renderer import AtelierRenderer
+from atelier_renderer import AtelierRenderer, PIPELINE_FIELDS
 from render_worker import RenderError
 from test_cinema_direction import sample
 
@@ -65,3 +66,12 @@ class AtelierRendererTest(unittest.TestCase):
         self.assertNotIn("BYOK_MASTER_KEY", env)
         self.assertNotIn("DATABASE_URL", env)
         self.assertFalse(self.out.exists())
+
+    def test_pipeline_diagnostic_is_numeric_and_does_not_advance_phase(self):
+        phase = Mock()
+        line = "AVC_DIAGNOSTIC pipeline done=30" + "".join(" "+field+"=123" for field in PIPELINE_FIELDS)
+        with self.assertLogs("avc.render", "WARNING") as logs:
+            self.renderer._metrics(io.BytesIO((line+"\n"+line+" token=secret\n").encode()), phase)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn(line, logs.output[0])
+        phase.assert_not_called()
