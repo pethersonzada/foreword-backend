@@ -26,7 +26,7 @@ METRIC = re.compile(r"AVC_RENDER (?:voice_start|voice_done|audio_preflight_done|
 
 # Timing-only diagnostics, deliberately separate from the strict progress protocol.
 # Fields are fixed, numeric, and cannot contain storyboard text or credentials.
-PIPELINE_FIELDS = ("capture_ms", "pose_ms", "submit_ms", "snapshot_ms", "callback_ms",
+PIPELINE_FIELDS = ("capture_ms", "pose_ms", "submit_ms", "snapshot_ms", "issue_ms", "fence_ms", "pixel_copy_ms", "callback_ms",
                    "serialize_ms", "ipc_ms", "copy_ms", "wait_ms", "drain_ms",
                    "encoder_frames", "encoder_media_us", "delta_ms")
 PIPELINE_DIAGNOSTIC = re.compile(r"AVC_DIAGNOSTIC pipeline done=[0-9]{1,4}" +
